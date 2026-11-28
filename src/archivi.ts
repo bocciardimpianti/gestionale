@@ -34,6 +34,8 @@ export interface Campo {
   colonneOpzioni?: { chiave: string; etichetta: string }[];
   // Foto: testo per "Cerca foto" su Google Immagini
   cercaFoto?: (dati: Record<string, unknown>) => string;
+  // Ricerca foto: sito del fornitore dove cercare per primo (es. CLLAT per l'idraulica) e testi da cercarci
+  cercaFotoSito?: (dati: Record<string, unknown>) => { siti: string[]; testi: string[] } | null;
   // Linguetta in cui mostrare il campo (default: Principale)
   linguetta?: string;
   // Campo non modificabile (es. numero automatico, totali calcolati)
@@ -944,6 +946,19 @@ export const ARCHIVI: Record<string, Archivio> = {
           }
           // M e F delle descrizioni idrauliche: maschio e femmina
           return maschioFemmina(t.replace(/(\s+-\s*)+$/, "").replace(/\s+/g, " ").trim() || String(d.descrizione ?? "").trim());
+        },
+        // Foto cercate prima sul sito del fornitore: materiale idraulico da CLLAT, materiale elettrico da MEF
+        // (dalla categoria o, se non dice niente, dal fornitore); si cerca sia con la descrizione sia con il nome articolo
+        cercaFotoSito: (d) => {
+          const IDRAULICO = ["Tubi", "Raccordi", "Scarichi", "Riscaldamento e fumi", "Sanitari e rubinetteria", "Valvole, pompe e filtri"];
+          const ELETTRICO = ["Quadri e interruttori", "Serie civili", "Cavi e canaline", "Illuminazione", "Sicurezza, TV e automazioni"];
+          const cat = String(d.categoria ?? "");
+          const fornitori = `${d.fornitore1 ?? ""} ${d.fornitore2 ?? ""}`.toUpperCase();
+          const siti = IDRAULICO.includes(cat) ? ["cllat.it"] : ELETTRICO.includes(cat) ? ["mefsrl.it", "mef.it"]
+            : /CLLAT/.test(fornitori) ? ["cllat.it"] : /\bMEF\b/.test(fornitori) ? ["mefsrl.it", "mef.it"] : [];
+          const pulita = String(d.descrizione ?? "").replace(/^\s*[A-Za-z0-9.&]{2,8}\s+-\s+/, "").trim();
+          const testi = [...new Set([pulita, String(d.nome_articolo ?? "").trim()].filter((x) => x.length >= 3))];
+          return testi.length ? { siti, testi } : null;
         },
       },
       { chiave: "codice_interno", etichetta: "Codice Interno", larghezza: 2, finisciRiga: true },

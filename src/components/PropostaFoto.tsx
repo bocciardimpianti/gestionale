@@ -26,8 +26,10 @@ async function chiama(body: Record<string, unknown>) {
 
 const dominio = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 
-export default function PropostaFoto({ testo, onScelta, onChiudi, fotoVeloce }: {
+export default function PropostaFoto({ testo, sito, onScelta, onChiudi, fotoVeloce }: {
   testo: string;
+  // Sito del fornitore dove cercare per primo (le sue foto vengono prima delle altre)
+  sito?: { siti: string[]; testi: string[] };
   onScelta: (b: Blob) => void;
   onChiudi: () => void;
   fotoVeloce?: boolean;
@@ -41,6 +43,7 @@ export default function PropostaFoto({ testo, onScelta, onChiudi, fotoVeloce }: 
   // Foto che non si caricano nell'anteprima: si saltano
   const [rotte, setRotte] = useState<Set<string>>(new Set());
   const [nota, setNota] = useState("");
+  const [notaSito, setNotaSito] = useState("");
 
   const cerca = async (t: string) => {
     setRisultati(null); setErrore(""); setIndice(0); setRotte(new Set());
@@ -49,13 +52,23 @@ export default function PropostaFoto({ testo, onScelta, onChiudi, fotoVeloce }: 
       // i risultati si alternano e quelli che nel titolo citano il colore salgono in cima
       const { testi, preferisci, nota: n } = ricercheFoto(t);
       setNota(n);
-      const elenchi = await Promise.all(testi.map((x) => chiama({ azione: "cerca", testo: x }).then((d) => (d as { risultati: Risultato[] }).risultati).catch((e) => { if (testi.length === 1) throw e; return [] as Risultato[]; })));
+      // Prima le foto del sito del fornitore (con il testo della ricerca e con il nome articolo), poi tutte le altre
+      const delSito = sito ? [...new Set([t, ...sito.testi])].flatMap((x) => sito.siti.map((s) => `${x} site:${s}`)) : [];
+      const [fornitore, elenchi] = await Promise.all([
+        Promise.all(delSito.map((x) => chiama({ azione: "cerca", testo: x }).then((d) => (d as { risultati: Risultato[] }).risultati ?? []).catch(() => [] as Risultato[]))),
+        // Anche con il nome articolo (se diverso dalla descrizione)
+        Promise.all([...testi, ...(sito?.testi ?? []).slice(1).filter((x) => !testi.includes(x) && x !== t)].map((x) => chiama({ azione: "cerca", testo: x }).then((d) => (d as { risultati: Risultato[] }).risultati).catch((e) => { if (testi.length === 1 && !delSito.length) throw e; return [] as Risultato[]; }))),
+      ]);
       const visti = new Set<string>();
       const uniti: Risultato[] = [];
+      for (const e of fornitore) for (const x of e) if (!visti.has(x.immagine)) { visti.add(x.immagine); uniti.push(x); }
+      const dalFornitore = uniti.length;
+      setNotaSito(sito?.siti.length ? `Prima le foto dal sito di ${sito.siti[0].replace(/\..*$/, "").toUpperCase()}: ${dalFornitore ? `${dalFornitore} trovate` : "nessuna trovata, ecco le altre"}` : "");
       for (let i = 0; i < Math.max(...elenchi.map((e) => e.length)); i++) {
         for (const e of elenchi) if (e[i] && !visti.has(e[i].immagine)) { visti.add(e[i].immagine); uniti.push(e[i]); }
       }
-      const r = preferisci ? [...uniti.filter((x) => preferisci.test(x.titolo)), ...uniti.filter((x) => !preferisci.test(x.titolo))] : uniti;
+      const altre = uniti.slice(dalFornitore);
+      const r = [...uniti.slice(0, dalFornitore), ...(preferisci ? [...altre.filter((x) => preferisci.test(x.titolo)), ...altre.filter((x) => !preferisci.test(x.titolo))] : altre)];
       setRisultati(r);
       if (!r.length) setErrore("Nessuna foto trovata: prova a cambiare le parole della ricerca");
     } catch (e) {
@@ -100,6 +113,7 @@ export default function PropostaFoto({ testo, onScelta, onChiudi, fotoVeloce }: 
             <button type="submit" className="btn grigio"><Search size={14} /> Cerca</button>
           </form>
           {nota && <p className="piccolo nota-ricerca">Cerco anche con: <b>{nota}</b></p>}
+          {notaSito && <p className="piccolo nota-ricerca">{notaSito}</p>}
           {!risultati && <p className="piccolo attesa-foto">Cerco le foto…</p>}
           {attuale && (
             <>

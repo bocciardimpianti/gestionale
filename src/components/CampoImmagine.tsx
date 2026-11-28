@@ -135,10 +135,12 @@ export function useUrlImmagine(valore: unknown, archivio: string) {
 }
 
 // Riquadro immagine come nella linguetta Dettaglio: Foto (apri/elimina) o Firma (disegna)
-export default function CampoImmagine({ etichetta, valore, firma, modificabile, onCambia, archivio, cerca, fotoVeloce }: {
+export default function CampoImmagine({ etichetta, valore, firma, modificabile, onCambia, archivio, cerca, cercaSito, fotoVeloce }: {
   etichetta: string;
   // Testo per la ricerca dell'immagine su Google Immagini (es. codice fornitore + descrizione)
   cerca?: string;
+  // Sito del fornitore dove cercare prima le foto (es. CLLAT, MEF) con i testi da cercare
+  cercaSito?: { siti: string[]; testi: string[] };
   archivio: string;
   valore: unknown;
   firma?: boolean;
@@ -232,7 +234,7 @@ export default function CampoImmagine({ etichetta, valore, firma, modificabile, 
         e.target.value = "";
         if (f) onCambia(await riduci(f));
       }} />
-      {proposta && cerca && <PropostaFoto testo={cerca} fotoVeloce={fotoVeloce} onChiudi={() => setProposta(false)}
+      {proposta && cerca && <PropostaFoto testo={cerca} sito={cercaSito} fotoVeloce={fotoVeloce} onChiudi={() => setProposta(false)}
         onScelta={(b) => { setProposta(false); setAvviso(""); onCambia(b); }} />}
       {!firma && anteprima.finestra}
       {disegna && <PadFirma onChiudi={() => setDisegna(false)} onConferma={(b) => { onCambia(b); setDisegna(false); }} />}
