@@ -56,13 +56,14 @@ export default function ImportaPreventivoFornitore({ onChiudi, onPronto }: {
           return {
             codice_interno: codici[k], codice_barre: codici[k], descrizione: r.pdf.descrizione, categoria: categoriaDa(r.pdf.descrizione),
             unita_misura: umDa(r.pdf.um), fornitore1: fornitore?.nome ?? null, codice_fornitore1: r.pdf.codice || null,
+            codice_produttore: r.pdf.codiceProduttore?.trim() || null,
             prezzo_base: prezzo, ricarico: RICARICO_PREDEFINITO, prezzo_ricaricato: Math.round(prezzo * (1 + RICARICO_PREDEFINITO / 100) * 10000) / 10000, giacenza: 0,
             da_rivedere: `Nuovo dall'offerta ${rif}`.trim() + (simile ? ` (forse è già: ${String(simile.descrizione ?? "")})` : ""), da_rivedere_il: new Date().toISOString(),
           };
         });
         let ins = await supabase.from("materiali").insert(nuovi).select("*");
         // Script 0057 non eseguito (niente "da rivedere"): si creano lo stesso
-        if (ins.error && /da_rivedere/.test(ins.error.message)) ins = await supabase.from("materiali").insert(nuovi.map(({ da_rivedere: _a, da_rivedere_il: _b, ...m }) => m)).select("*");
+        if (ins.error && /da_rivedere|codice_produttore/.test(ins.error.message)) ins = await supabase.from("materiali").insert(nuovi.map(({ da_rivedere: _a, da_rivedere_il: _b, codice_produttore: _c, ...m }) => m)).select("*");
         if (ins.error || !ins.data) throw new Error("Nuovi materiali: " + (ins.error?.message ?? "creazione non riuscita"));
         daCreare.forEach((r, k) => creati.set((r.pdf.codice || r.pdf.descrizione).trim().toLowerCase(), ins.data![k] as Rec));
         // I codici del fornitore si ricordano: la prossima offerta o il prossimo DDT li trova già

@@ -194,8 +194,12 @@ export async function salvaDdt({ ddt, fornitore, righe, file, tecnicoId, avanzam
       unita_misura: r.nuovaUm || "Pz",
       [`fornitore${slot}`]: fornitore.nome, [`codice_fornitore${slot}`]: r.pdf.codice || null,
       prezzo_base: r.pdf.prezzo, ricarico: 35, prezzo_ricaricato: r4(r.pdf.prezzo * 1.35), giacenza: 0,
+      // Codice del produttore (es. MSZ-AY20VGKP): serve a trovare la foto giusta (script 0069)
+      codice_produttore: r.pdf.codiceProduttore?.trim() || null,
     }));
     let { data, error } = await supabase.from("materiali").insert(righeMateriali).select("*");
+    // Script 0069 non ancora eseguito: si creano senza il codice del produttore
+    if (error && /codice_produttore/.test(error.message)) ({ data, error } = await supabase.from("materiali").insert(righeMateriali.map(({ codice_produttore: _c, ...m }) => m)).select("*"));
     if (erroreRete(error)) {
       // Connessione caduta: i materiali potrebbero essere già stati creati (stessi codici interni)
       avanzamento("Connessione interrotta, riprovo…");
@@ -221,6 +225,14 @@ export async function salvaDdt({ ddt, fornitore, righe, file, tecnicoId, avanzam
       if ([m.codice_fornitore1, m.codice_fornitore2].some((c) => senzaZeri(c) === senzaZeri(r.pdf.codice))) continue;
       const slot = !valido(m.codice_fornitore2) ? 2 : !valido(m.codice_fornitore1) ? 1 : 0;
       if (slot) await supabase.from("materiali").update({ [`fornitore${slot}`]: fornitore.nome, [`codice_fornitore${slot}`]: r.pdf.codice }).eq("id", m.id);
+    }
+  }
+  // Materiali già in magazzino senza codice del produttore: si prende quello del DDT (per la ricerca delle foto)
+  for (const r of finali) {
+    const cp = r.pdf.codiceProduttore?.trim();
+    if (r.materiale && cp && !String(r.materiale.codice_produttore ?? "").trim()) {
+      const { error } = await supabase.from("materiali").update({ codice_produttore: cp }).eq("id", r.materiale.id).is("codice_produttore", null);
+      if (error) break; // script 0069 non eseguito
     }
   }
   // 3. DDT con le righe (le righe caricano la giacenza e aggiornano il costo se più alto)

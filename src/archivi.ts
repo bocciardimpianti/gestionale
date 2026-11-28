@@ -1,3 +1,4 @@
+import { codiciProdotto } from "./fotoMateriali/codici";
 import { recuperaOriginali } from "./ddtOriginali";
 import { ddtEasyfattDaRapporti } from "./ddtEasyfatt";
 import { totaliDivisi } from "./dividiRapportino";
@@ -35,7 +36,7 @@ export interface Campo {
   // Foto: testo per "Cerca foto" su Google Immagini
   cercaFoto?: (dati: Record<string, unknown>) => string;
   // Ricerca foto: sito del fornitore dove cercare per primo (es. CLLAT per l'idraulica) e testi da cercarci
-  cercaFotoSito?: (dati: Record<string, unknown>) => { siti: string[]; testi: string[] } | null;
+  cercaFotoSito?: (dati: Record<string, unknown>) => { siti: string[]; testi: string[]; codici: string[] } | null;
   // Linguetta in cui mostrare il campo (default: Principale)
   linguetta?: string;
   // Campo non modificabile (es. numero automatico, totali calcolati)
@@ -960,7 +961,9 @@ export const ARCHIVI: Record<string, Archivio> = {
             : /CLLAT/.test(fornitori) ? ["cllat.it"] : /\bMEF\b|ELETTRICA/.test(fornitori) ? ELETTRICI : [];
           const pulita = String(d.descrizione ?? "").replace(/^\s*[A-Za-z0-9.&]{2,8}\s+-\s+/, "").trim();
           const testi = [...new Set([pulita, String(d.nome_articolo ?? "").trim()].filter((x) => x.length >= 3))];
-          return testi.length ? { siti, testi } : null;
+          // Codice del produttore (salvato dai DDT, script 0069, o trovato nel nome articolo e nella descrizione)
+          const codici = [...new Set([String(d.codice_produttore ?? "").trim().toUpperCase(), ...codiciProdotto(d.nome_articolo, d.descrizione)].filter((x) => x.length >= 4))].slice(0, 2);
+          return testi.length || codici.length ? { siti, testi, codici } : null;
         },
       },
       { chiave: "codice_interno", etichetta: "Codice Interno", larghezza: 2, finisciRiga: true },
@@ -973,6 +976,8 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "categoria", etichetta: "Categoria", tipo: "scelta", opzioniFisse: CATEGORIE, larghezza: 2 },
       { chiave: "unita_misura", etichetta: "UM", tipo: "scelta", opzioniDa: "unita_misura", titoloOpzioni: "Unità di misura", larghezza: 1, finisciRiga: true },
       { chiave: "nome_articolo", etichetta: "Nome Articolo", larghezza: 2 },
+      // Codice del produttore (es. MSZ-AY20VGKP): preso dai DDT, serve a trovare la foto giusta (script 0069)
+      { chiave: "codice_produttore", etichetta: "Codice produttore", larghezza: 2 },
       { chiave: "codice_barre", etichetta: "Codice a barre", larghezza: 2 },
       { chiave: "_prezzi", etichetta: "PREZZI MATERIALI", tipo: "titolo", stile: "blu" },
       { chiave: "prezzo_base", etichetta: "Prezzo base", tipo: "euro", larghezza: 1 },

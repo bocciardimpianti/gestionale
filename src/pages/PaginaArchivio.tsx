@@ -1,3 +1,4 @@
+import TrovaFotoMancanti from "../components/TrovaFotoMancanti";
 import ImportaPreventivoFornitore from "../components/ImportaPreventivoFornitore";
 import { ddtEasyfattDaRapporti } from "../ddtEasyfatt";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -9,7 +10,7 @@ import writeXlsxFile from "write-excel-file";
 import {
   ChevronRight, Columns3, Database, Filter, FileDown, FileUp, Folder, FolderOpen, FolderPlus, Printer, QrCode, RefreshCw, UserCheck,
   RotateCcw, Search, Sheet, Trash2, Undo2,
-  FileOutput,
+  FileOutput, Image as ImageIcon,
 } from "lucide-react";
 import { dataIso, leggiTutto, registra, supabase, vuoto } from "../supabase";
 import { senzaPrezzi } from "../prezzi";
@@ -87,6 +88,8 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
   };
   // Preventivi: offerta di un fornitore da convertire in preventivo
   const [daFornitore, setDaFornitore] = useState(false);
+  // Materiali: ricerca delle foto mancanti in serie
+  const [trovaFoto, setTrovaFoto] = useState(false);
   const apriNuovo = async (extra: Record<string, unknown> = {}) => {
     const base = vista.tipo === "archivio" ? { archivio_id: vista.id } : {};
     const proposti = (await cfg.valoriNuovo?.({ utenteId: profilo?.id ?? "", admin: profilo?.ruolo === "admin" })) ?? {};
@@ -576,6 +579,7 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
                     // Se il file non parte, il motivo si vede subito (non solo nella riga dei messaggi)
                     .then((m) => { setMessaggio(m); if (!m.startsWith("File")) alert(m); })
                     .catch((e) => { const m = "Errore nel DDT per Easy Fatt: " + (e as Error).message; setMessaggio(m); alert(m); }))}
+                {cfg.sezione === "materiali" && !nelCestino && voce(ImageIcon, "#0e7c86", "Trova foto mancanti (in serie)", () => setTrovaFoto(true), puo("materiali", "modificare"))}
                 {cfg.sezione === "materiali" && selezionate.length > 0 && voce(QrCode, "#123b45", `Etichette QR dei materiali spuntati (${selezionate.length})`,
                   () => stampaEtichette(selezionate).catch((e) => setMessaggio("Errore: " + (e as Error).message)))}
                 {cfg.sezione === "materiali" && !selezionate.length && rigaSel && voce(QrCode, "#123b45", `Etichetta QR di "${nomeDi(rigaSel)}"`,
@@ -751,6 +755,7 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
       {unisciDoppi && <UnisciDoppioni onChiudi={() => setUnisciDoppi(false)} onFinito={() => carica(true)} />}
       {confronta && <ConfrontaReportOne onChiudi={() => setConfronta(false)} onFinito={() => carica(true)} />}
       {importaReportOne && <ImportaReportOne onChiudi={() => setImportaReportOne(false)} onFinito={() => carica(true)} />}
+      {trovaFoto && <TrovaFotoMancanti onChiudi={() => setTrovaFoto(false)} onFinito={() => carica(true)} />}
       {daFornitore && <ImportaPreventivoFornitore onChiudi={() => setDaFornitore(false)} onPronto={async (id) => {
         setDaFornitore(false);
         carica();

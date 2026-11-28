@@ -140,7 +140,7 @@ export default function CampoImmagine({ etichetta, valore, firma, modificabile, 
   // Testo per la ricerca dell'immagine su Google Immagini (es. codice fornitore + descrizione)
   cerca?: string;
   // Sito del fornitore dove cercare prima le foto (es. CLLAT, MEF) con i testi da cercare
-  cercaSito?: { siti: string[]; testi: string[] };
+  cercaSito?: { siti: string[]; testi: string[]; codici: string[] };
   archivio: string;
   valore: unknown;
   firma?: boolean;

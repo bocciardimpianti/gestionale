@@ -1,35 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, Search, Sparkles } from "lucide-react";
-import { supabase } from "../supabase";
-import { riduci } from "./CampoImmagine";
+import { cercaProgressiva, dominio, ricercheMateriale, scaricaFoto, type DatiFoto, type Risultato } from "../fotoMateriali/ricerca";
 import { ricercheFoto } from "../testoFoto";
 
-// Foto automatica: cerca su internet (funzione server "cerca-foto"), propone una foto alla volta
-// e con "Usa questa" la scarica, la riduce e la mette nel materiale.
-
-type Risultato = { immagine: string; miniatura: string; titolo: string; fonte: string; larghezza?: number; altezza?: number };
+// Foto automatica: cerca su internet (funzione server "cerca-foto") e propone le foto appena arrivano:
+// prima quelle trovate con il codice del produttore, poi dal sito del fornitore, poi con le parole.
+// "Usa questa" (o doppio tocco su una miniatura) la scarica, la riduce e la mette nel materiale.
 
 // Nella vista "Senza foto": se attivo, la proposta si apre da sola anche sul materiale successivo
+const nomeSito = (x: string) => ({ "lelettrica.it": "L'Elettrica", "cllat.it": "CLLAT", "mefsrl.it": "MEF" } as Record<string, string>)[x] ?? x;
 let proponiAncheAlSuccessivo = false;
 export const proponiSubito = () => proponiAncheAlSuccessivo;
-
-async function chiama(body: Record<string, unknown>) {
-  const { data, error } = await supabase.functions.invoke("cerca-foto", { body });
-  if (error) {
-    const msg = await error.context?.json?.().then((j: { errore?: string }) => j.errore).catch(() => null);
-    throw new Error(msg ?? (/fetch|Failed to send/i.test(error.message)
-      ? "Ricerca foto non raggiungibile: va pubblicata su Supabase la funzione \"cerca-foto\""
-      : error.message));
-  }
-  return data;
-}
-
-const dominio = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 
 export default function PropostaFoto({ testo, sito, onScelta, onChiudi, fotoVeloce }: {
   testo: string;
   // Sito del fornitore dove cercare per primo (le sue foto vengono prima delle altre)
-  sito?: { siti: string[]; testi: string[] };
+  sito?: DatiFoto;
   onScelta: (b: Blob) => void;
   onChiudi: () => void;
   fotoVeloce?: boolean;
@@ -45,35 +31,28 @@ export default function PropostaFoto({ testo, sito, onScelta, onChiudi, fotoVelo
   const [nota, setNota] = useState("");
   const [notaSito, setNotaSito] = useState("");
 
+  // Ricerca in corso: se ne parte un'altra, la vecchia smette di aggiornare
+  const giro = useRef(0);
+  const [inCorso, setInCorso] = useState(false);
   const cerca = async (t: string) => {
-    setRisultati(null); setErrore(""); setIndice(0); setRotte(new Set());
+    const mio = ++giro.current;
+    setRisultati(null); setErrore(""); setIndice(0); setRotte(new Set()); setInCorso(true);
+    const { preferisci, nota: n } = ricercheFoto(t);
+    setNota(n);
+    // Testo cambiato a mano: i codici del produttore restano, il resto si cerca con il testo nuovo
+    const ricerche = ricercheMateriale(t, sito);
+    const codici = sito?.codici ?? [];
+    setNotaSito([codici.length ? `Cerco prima il codice ${codici.join(" / ")}` : "", sito?.siti.length ? `poi sul sito di ${sito.siti.map(nomeSito).join(" e ")}` : ""].filter(Boolean).join(", "));
     try {
-      // Alcuni materiali si cercano in più modi (es. raccordi multistrato con inserto blu e con inserto giallo):
-      // i risultati si alternano e quelli che nel titolo citano il colore salgono in cima
-      const { testi, preferisci, nota: n } = ricercheFoto(t);
-      setNota(n);
-      // Prima le foto del sito del fornitore (con il testo della ricerca e con il nome articolo), poi tutte le altre
-      const delSito = sito ? [...new Set([t, ...sito.testi])].flatMap((x) => sito.siti.map((s) => `${x} site:${s}`)) : [];
-      const [fornitore, elenchi] = await Promise.all([
-        Promise.all(delSito.map((x) => chiama({ azione: "cerca", testo: x }).then((d) => (d as { risultati: Risultato[] }).risultati ?? []).catch(() => [] as Risultato[]))),
-        // Anche con il nome articolo (se diverso dalla descrizione)
-        Promise.all([...testi, ...(sito?.testi ?? []).slice(1).filter((x) => !testi.includes(x) && x !== t)].map((x) => chiama({ azione: "cerca", testo: x }).then((d) => (d as { risultati: Risultato[] }).risultati).catch((e) => { if (testi.length === 1 && !delSito.length) throw e; return [] as Risultato[]; }))),
-      ]);
-      const visti = new Set<string>();
-      const uniti: Risultato[] = [];
-      for (const e of fornitore) for (const x of e) if (!visti.has(x.immagine)) { visti.add(x.immagine); uniti.push(x); }
-      const dalFornitore = uniti.length;
-      const nomeSito = (x: string) => ({ "lelettrica.it": "L'ELETTRICA", "cllat.it": "CLLAT", "mefsrl.it": "MEF" } as Record<string, string>)[x] ?? x;
-      setNotaSito(sito?.siti.length ? `Prima le foto dai siti di ${sito.siti.map(nomeSito).join(" e ")}: ${dalFornitore ? `${dalFornitore} trovate` : "nessuna trovata, ecco le altre"}` : "");
-      for (let i = 0; i < Math.max(...elenchi.map((e) => e.length)); i++) {
-        for (const e of elenchi) if (e[i] && !visti.has(e[i].immagine)) { visti.add(e[i].immagine); uniti.push(e[i]); }
-      }
-      const altre = uniti.slice(dalFornitore);
-      const r = [...uniti.slice(0, dalFornitore), ...(preferisci ? [...altre.filter((x) => preferisci.test(x.titolo)), ...altre.filter((x) => !preferisci.test(x.titolo))] : altre)];
-      setRisultati(r);
-      if (!r.length) setErrore("Nessuna foto trovata: prova a cambiare le parole della ricerca");
+      await cercaProgressiva(ricerche, (r, finito) => {
+        if (giro.current !== mio) return;
+        // Tra le foto trovate con le parole, prima quelle che nel titolo citano la variante giusta (es. colore)
+        const ordinate = preferisci ? [...r.filter((x) => preferisci.test(x.titolo)), ...r.filter((x) => !preferisci.test(x.titolo))] : r;
+        setRisultati(ordinate);
+        if (finito) { setInCorso(false); if (!r.length) setErrore("Nessuna foto trovata: prova a cambiare le parole della ricerca"); }
+      }, Infinity, () => giro.current !== mio);
     } catch (e) {
-      setRisultati([]); setErrore((e as Error).message);
+      if (giro.current === mio) { setRisultati([]); setErrore((e as Error).message); setInCorso(false); }
     }
   };
   useEffect(() => { cerca(testo); }, [testo]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -83,23 +62,15 @@ export default function PropostaFoto({ testo, sito, onScelta, onChiudi, fotoVelo
 
   const usa = async (r: Risultato) => {
     setScarico(true); setErrore("");
-    // Prima la foto grande; se il sito non la dà, la miniatura del motore di ricerca
-    for (const u of [r.immagine, r.miniatura]) {
-      try {
-        const b = await chiama({ azione: "scarica", url: u });
-        if (b instanceof Blob && b.size > 500) {
-          const foto = await riduci(new File([b], "foto", { type: b.type || "image/jpeg" }));
-          proponiAncheAlSuccessivo = !!fotoVeloce && continua;
-          setScarico(false);
-          onScelta(foto);
-          return;
-        }
-      } catch (e) {
-        setErrore((e as Error).message);
-      }
+    try {
+      const foto = await scaricaFoto(r);
+      proponiAncheAlSuccessivo = !!fotoVeloce && continua;
+      setScarico(false);
+      onScelta(foto);
+    } catch (e) {
+      setScarico(false);
+      setErrore((e as Error).message || "Questa foto non si riesce a scaricare: scegline un'altra");
     }
-    setScarico(false);
-    setErrore("Questa foto non si riesce a scaricare: scegline un'altra");
   };
 
   const chiudi = () => { proponiAncheAlSuccessivo = false; onChiudi(); };
@@ -115,7 +86,8 @@ export default function PropostaFoto({ testo, sito, onScelta, onChiudi, fotoVelo
           </form>
           {nota && <p className="piccolo nota-ricerca">Cerco anche con: <b>{nota}</b></p>}
           {notaSito && <p className="piccolo nota-ricerca">{notaSito}</p>}
-          {!risultati && <p className="piccolo attesa-foto">Cerco le foto…</p>}
+          {(!risultati || (inCorso && !risultati.length)) && <p className="piccolo attesa-foto">Cerco le foto…</p>}
+          {inCorso && !!risultati?.length && <p className="piccolo attesa-foto">Ne arrivano altre…</p>}
           {attuale && (
             <>
               <div className="foto-proposta">
@@ -136,7 +108,8 @@ export default function PropostaFoto({ testo, sito, onScelta, onChiudi, fotoVelo
               </div>
               <div className="griglia-proposte">
                 {validi.map((r, i) => (
-                  <button type="button" key={r.immagine} className={i === indice ? "scelta" : ""} onClick={() => setIndice(i)}>
+                  <button type="button" key={r.immagine} className={i === indice ? "scelta" : ""} title="Tocca per vederla, doppio tocco per usarla"
+                    onClick={() => setIndice(i)} onDoubleClick={() => usa(r)}>
                     <img src={r.miniatura} alt="" referrerPolicy="no-referrer" loading="lazy" onError={(e) => { (e.currentTarget.parentElement as HTMLElement).style.display = "none"; }} />
                   </button>
                 ))}
