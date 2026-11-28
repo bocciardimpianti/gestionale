@@ -872,7 +872,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         {!telefono && <div className="tabella-righe">
           <table>
             <thead>
-              <tr><th style={{ width: 16 }} />{divisione?.diviso && <th className="cella-fattura" title="Fatturare o preventivo non approvato">Fatt.</th>}<th className="foto-cella" aria-label="Foto" />{rc.colonne.map((c) => <th key={c.chiave} style={{ width: c.larghezza }}>{c.titolo}</th>)}{cfg.sezione === "ddt_acquisto" && <th className="cella-cambia">Materiale</th>}</tr>
+              <tr><th style={{ width: 16 }} />{divisione?.diviso && <th className="cella-fattura" title="Fatturare o preventivo non approvato">Fatt.</th>}<th className="foto-cella" aria-label="Foto" />{rc.colonne.map((c) => <th key={c.chiave} className={c.classe} style={{ width: c.larghezza }}>{c.titolo}</th>)}{cfg.sezione === "ddt_acquisto" && <th className="cella-cambia">Materiale</th>}</tr>
             </thead>
             <tbody>
               {righe.map((r, i) => (
@@ -888,7 +888,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                   </td>}
                   <td className="foto-cella"><span className="foto-riga">{fotoDi(r.materiale_id as number) ? <Miniatura percorso={fotoDi(r.materiale_id as number)!} archivio="materiali" /> : null}</span></td>
                   {rc.colonne.map((c) => (
-                    <td key={c.chiave} className={c.tipo && c.tipo !== "testo" ? "destra" : ""}>
+                    <td key={c.chiave} className={[c.tipo && c.tipo !== "testo" ? "destra" : "", c.classe ?? ""].join(" ").trim() || undefined}>
                       {c.solaLettura || !modificabile ? (
                         c.tipo === "euro" ? euro(r[c.chiave]) : c.conTecnici ? <TestoConTecnici testo={String(r[c.chiave] ?? "")} /> : String(r[c.chiave] ?? "")
                       ) : (

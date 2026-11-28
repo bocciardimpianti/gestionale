@@ -2577,3 +2577,10 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 @media (max-width: 760px) { .tf-scelta { width: 84px; height: 84px; } }
 .gira { animation: gira 1s linear infinite; }
 @keyframes gira { to { transform: rotate(360deg); } }
+/* Righe del rapportino: quantità in giallo, subito dopo il codice a barre */
+.tabella-righe th.cella-quantita { background: #ffe680; }
+.tabella-righe td.cella-quantita { background: #fff3b0; }
+.tabella-righe td.cella-quantita input { background: #fff3b0; font-weight: 700; text-align: right; }
+.tabella-righe tr.attiva td.cella-quantita, .tabella-righe tr.attiva td.cella-quantita input { background: #ffe680; }
+.riga-materiale-telefono .quantita-riga input { background: #fff3b0; font-weight: 700; border-color: #e5c64a; }
+.tabella-righe tr.non-approvata td.cella-quantita, .tabella-righe tr.riga-modificata td.cella-quantita { background: #fff3b0; }

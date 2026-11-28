@@ -131,7 +131,7 @@ export interface Archivio {
       // Calcolata dal database (campo calcolato nella "select"): si mostra ma non si salva
       calcolata?: boolean;
       // Testo con il nome del tecnico tra parentesi (mostrato in blu)
-      conTecnici?: boolean }[];
+      conTecnici?: boolean; classe?: string }[];
     // Colonne da leggere per le righe (predefinito "*"); se manca un campo calcolato si legge "*"
     select?: string;
     // "chiave" è il campo appena modificato (assente per una riga nuova)
@@ -758,10 +758,11 @@ export const ARCHIVI: Record<string, Archivio> = {
       campo: "rapporto_id",
       colonne: [
         { chiave: "codice_barre", titolo: "Codice a barre", larghezza: 70 },
+        // Quantità subito dopo il codice a barre, in giallo (si vede e si cambia al volo)
+        { chiave: "quantita", titolo: "Quantità", larghezza: 60, tipo: "numero", classe: "cella-quantita" },
         { chiave: "descrizione", titolo: "Descrizione", larghezza: 330 },
         { chiave: "codice_articolo", titolo: "Cod. Art", larghezza: 60 },
         { chiave: "unita_misura", titolo: "U.m.", larghezza: 40 },
-        { chiave: "quantita", titolo: "Quantità", larghezza: 60, tipo: "numero" },
         { chiave: "prezzo", titolo: "Prezzo", larghezza: 65, tipo: "numero" },
         { chiave: "ricarico", titolo: "Ricarico %", larghezza: 55, tipo: "numero" },
         { chiave: "prezzo_finale", titolo: "(Prezzo)", larghezza: 65, tipo: "euro" },
