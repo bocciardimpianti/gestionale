@@ -63,7 +63,8 @@ export default function PropostaFoto({ testo, sito, onScelta, onChiudi, fotoVelo
       const uniti: Risultato[] = [];
       for (const e of fornitore) for (const x of e) if (!visti.has(x.immagine)) { visti.add(x.immagine); uniti.push(x); }
       const dalFornitore = uniti.length;
-      setNotaSito(sito?.siti.length ? `Prima le foto dal sito di ${sito.siti[0].replace(/\..*$/, "").toUpperCase()}: ${dalFornitore ? `${dalFornitore} trovate` : "nessuna trovata, ecco le altre"}` : "");
+      const nomeSito = (x: string) => ({ "lelettrica.it": "L'ELETTRICA", "cllat.it": "CLLAT", "mefsrl.it": "MEF" } as Record<string, string>)[x] ?? x;
+      setNotaSito(sito?.siti.length ? `Prima le foto dai siti di ${sito.siti.map(nomeSito).join(" e ")}: ${dalFornitore ? `${dalFornitore} trovate` : "nessuna trovata, ecco le altre"}` : "");
       for (let i = 0; i < Math.max(...elenchi.map((e) => e.length)); i++) {
         for (const e of elenchi) if (e[i] && !visti.has(e[i].immagine)) { visti.add(e[i].immagine); uniti.push(e[i]); }
       }

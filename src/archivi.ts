@@ -947,15 +947,17 @@ export const ARCHIVI: Record<string, Archivio> = {
           // M e F delle descrizioni idrauliche: maschio e femmina
           return maschioFemmina(t.replace(/(\s+-\s*)+$/, "").replace(/\s+/g, " ").trim() || String(d.descrizione ?? "").trim());
         },
-        // Foto cercate prima sul sito del fornitore: materiale idraulico da CLLAT, materiale elettrico da MEF
+        // Foto cercate prima sul sito del fornitore: materiale idraulico da CLLAT, materiale elettrico da L'Elettrica e MEF
         // (dalla categoria o, se non dice niente, dal fornitore); si cerca sia con la descrizione sia con il nome articolo
         cercaFotoSito: (d) => {
           const IDRAULICO = ["Tubi", "Raccordi", "Scarichi", "Riscaldamento e fumi", "Sanitari e rubinetteria", "Valvole, pompe e filtri"];
           const ELETTRICO = ["Quadri e interruttori", "Serie civili", "Cavi e canaline", "Illuminazione", "Sicurezza, TV e automazioni"];
           const cat = String(d.categoria ?? "");
           const fornitori = `${d.fornitore1 ?? ""} ${d.fornitore2 ?? ""}`.toUpperCase();
-          const siti = IDRAULICO.includes(cat) ? ["cllat.it"] : ELETTRICO.includes(cat) ? ["mefsrl.it", "mef.it"]
-            : /CLLAT/.test(fornitori) ? ["cllat.it"] : /\bMEF\b/.test(fornitori) ? ["mefsrl.it", "mef.it"] : [];
+          // Elettrico: prima il negozio online di L'Elettrica (lelettrica.it), poi MEF
+          const ELETTRICI = ["lelettrica.it", "mefsrl.it"];
+          const siti = IDRAULICO.includes(cat) ? ["cllat.it"] : ELETTRICO.includes(cat) ? ELETTRICI
+            : /CLLAT/.test(fornitori) ? ["cllat.it"] : /\bMEF\b|ELETTRICA/.test(fornitori) ? ELETTRICI : [];
           const pulita = String(d.descrizione ?? "").replace(/^\s*[A-Za-z0-9.&]{2,8}\s+-\s+/, "").trim();
           const testi = [...new Set([pulita, String(d.nome_articolo ?? "").trim()].filter((x) => x.length >= 3))];
           return testi.length ? { siti, testi } : null;
