@@ -715,7 +715,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     else controllo = <input {...props} />;
 
     return (
-      <div key={c.chiave} className={`cornice${c.finisciRiga ? " fine-riga" : ""}${c.riferimentoA === "tecnici" || c.chiave === "tecnico_vecchio" ? " campo-tecnico" : ""}`} data-chiave={c.chiave} data-larghezza={c.larghezza ?? 2}
+      <div key={c.chiave} className={`cornice${c.finisciRiga ? " fine-riga" : ""}${c.riferimentoA === "tecnici" || c.chiave === "tecnico_vecchio" ? " campo-tecnico" : ""}${modificabile && c.evidenzia?.(dati) ? ` ${c.evidenzia(dati)}` : ""}`} data-chiave={c.chiave} data-larghezza={c.larghezza ?? 2}
         style={{ gridColumn: c.larghezza === 4 ? "1 / -1" : `${aCapo ? "1 / " : ""}span ${(c.larghezza ?? 2) * 2}` }}>
         <label htmlFor={props.id}>{c.etichetta}</label>
         {controllo}

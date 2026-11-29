@@ -2584,3 +2584,28 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .tabella-righe tr.attiva td.cella-quantita, .tabella-righe tr.attiva td.cella-quantita input { background: #ffe680; }
 .riga-materiale-telefono .quantita-riga input { background: #fff3b0; font-weight: 700; border-color: #e5c64a; }
 .tabella-righe tr.non-approvata td.cella-quantita, .tabella-righe tr.riga-modificata td.cella-quantita { background: #fff3b0; }
+/* Scheda più contrastata: fondo azzurro-grigio, caselle bianche con bordo deciso */
+.finestra-scheda .scheda-corpo { background: #e9f1f2; }
+.finestra-scheda .cornice { background: #fff; border-color: #a9bec3; box-shadow: 0 1px 2px rgba(18, 59, 69, .06); }
+.finestra-scheda .cornice label { color: #3f5f66; }
+.finestra-scheda .tabella-righe { background: #fff; border-color: #a9bec3; box-shadow: 0 1px 3px rgba(18, 59, 69, .08); }
+.finestra-scheda .tabella-righe thead th { background: #d6e7ea; color: #123b45; }
+.finestra-scheda .tabella-righe thead th.cella-quantita { background: #ffd84d; }
+.finestra-scheda .linguette { background: transparent; }
+
+/* Campi da compilare evidenziati (tornano normali appena compilati): cliente arancio, ora inizio verde, ora fine blu */
+.finestra-scheda .cornice.evidenzia-cliente { background: #fff1df; border: 2px solid #f08c2e; box-shadow: 0 0 0 3px rgba(240, 140, 46, .18); }
+.finestra-scheda .cornice.evidenzia-cliente label { color: #b8560a; }
+.finestra-scheda .cornice.evidenzia-cliente input { background: transparent; }
+.finestra-scheda .cornice.evidenzia-inizio { background: #e5f6ea; border: 2px solid #2f9e55; }
+.finestra-scheda .cornice.evidenzia-inizio label { color: #1d7a3a; }
+.finestra-scheda .cornice.evidenzia-fine { background: #e6effd; border: 2px solid #3b7be0; }
+.finestra-scheda .cornice.evidenzia-fine label { color: #2257b0; }
+.finestra-scheda .cornice.evidenzia-inizio input, .finestra-scheda .cornice.evidenzia-fine input { background: transparent; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .finestra-scheda .cornice.evidenzia-cliente { animation: richiama 2.4s ease-in-out infinite; }
+}
+@keyframes richiama { 50% { box-shadow: 0 0 0 6px rgba(240, 140, 46, .10); } }
+.finestra-scheda .pannello-linguetta { background: #e9f1f2 !important; }
+.finestra-scheda .linguette { background: #e9f1f2; }
+.finestra-scheda .voce-piede, .finestra-scheda .gruppo-piede { background: #fff; }

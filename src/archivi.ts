@@ -21,6 +21,8 @@ export interface Campo {
   primoSuTelefono?: boolean;
   // Il campo si vede solo se… (es. i componenti della caldaia solo negli impianti "Caldaie")
   mostraSe?: (dati: Record<string, unknown>) => boolean;
+  // Campo evidenziato (classe CSS) finché va ancora compilato, es. il cliente del rapportino
+  evidenzia?: (dati: Record<string, unknown>) => string | null;
   /** Sul telefono il campo va mostrato sotto le righe dei materiali */
   sottoMaterialiSuTelefono?: boolean;
   // Microfono nel campo per dettare il testo (si aggiunge a quello già scritto)
@@ -695,11 +697,12 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "numero", etichetta: "Numero", larghezza: 1, solaLettura: true, segnaposto: "Auto compilato" },
       { chiave: "data", etichetta: "Data", tipo: "data", larghezza: 1, obbligatorio: true },
       { chiave: "tecnico_id", etichetta: "Tecnico", tipo: "riferimento", riferimentoA: "tecnici", larghezza: 2 },
-      { chiave: "ora_inizio", etichetta: "Ora inizio", tipo: "ora", larghezza: 1 },
-      { chiave: "ora_fine", etichetta: "Ora fine", tipo: "ora", larghezza: 1 },
+      // Ore e cliente evidenziati finché non si compilano (ore: finché inizio e fine sono uguali)
+      { chiave: "ora_inizio", etichetta: "Ora inizio", tipo: "ora", larghezza: 1, evidenzia: (d) => (!d.ora_inizio || d.ora_inizio === d.ora_fine ? "evidenzia-inizio" : null) },
+      { chiave: "ora_fine", etichetta: "Ora fine", tipo: "ora", larghezza: 1, evidenzia: (d) => (!d.ora_fine || d.ora_inizio === d.ora_fine ? "evidenzia-fine" : null) },
       { chiave: "ore_pausa", etichetta: "Ore Pausa", tipo: "numero", larghezza: 1 },
       { chiave: "totale_ore", etichetta: "Totale ore", tipo: "numero", larghezza: 1, solaLettura: true, sottoMaterialiSuTelefono: true },
-      { chiave: "cliente_id", etichetta: "Nome cliente", tipo: "riferimento", riferimentoA: "clienti", larghezza: 2, primoSuTelefono: true },
+      { chiave: "cliente_id", etichetta: "Nome cliente", tipo: "riferimento", riferimentoA: "clienti", larghezza: 2, primoSuTelefono: true, evidenzia: (d) => (d.cliente_id ? null : "evidenzia-cliente") },
       {
         chiave: "tipo_impianto", etichetta: "Tipo impianto", larghezza: 2, sottoMaterialiSuTelefono: true,
         suggerisciDa: {
