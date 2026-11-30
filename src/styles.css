@@ -204,6 +204,18 @@ label.interruttore { flex-direction: row; align-items: center; gap: 6px; }
 .griglia-dati td { height: 21px; padding: 0 4px; box-sizing: border-box; line-height: 20px; }
 .griglia-dati tbody tr { cursor: default; }
 .griglia-dati tbody tr:hover td { background: #f3f6fa; }
+/* Rapportini e DDT: colore tenue della riga per giorno della settimana (hover e riga attiva restano sopra) */
+.griglia-dati tbody tr.giorno-1 td, .riga-telefono.giorno-1, .legenda-giorni .giorno-1 { background: #e8f1fc; } /* lunedì: azzurro */
+.griglia-dati tbody tr.giorno-2 td, .riga-telefono.giorno-2, .legenda-giorni .giorno-2 { background: #e7f6ec; } /* martedì: verde */
+.griglia-dati tbody tr.giorno-3 td, .riga-telefono.giorno-3, .legenda-giorni .giorno-3 { background: #fdf6d8; } /* mercoledì: giallo */
+.griglia-dati tbody tr.giorno-4 td, .riga-telefono.giorno-4, .legenda-giorni .giorno-4 { background: #f1eafb; } /* giovedì: lilla */
+.griglia-dati tbody tr.giorno-5 td, .riga-telefono.giorno-5, .legenda-giorni .giorno-5 { background: #fdebdf; } /* venerdì: pesca */
+.griglia-dati tbody tr.giorno-6 td, .riga-telefono.giorno-6, .legenda-giorni .giorno-6 { background: #e2f4f3; } /* sabato: acqua */
+.griglia-dati tbody tr.giorno-7 td, .riga-telefono.giorno-7, .legenda-giorni .giorno-7 { background: #fbe8ee; } /* domenica: rosa */
+.griglia-dati tr[class*="giorno-"] td { border-bottom-color: rgba(0, 0, 0, 0.06); }
+.legenda-giorni { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; font-size: 11px; }
+.legenda-giorni span { padding: 1px 8px; border-radius: 9px; border: 1px solid rgba(0, 0, 0, 0.08); color: #445; }
+.griglia-dati tbody tr[class*="giorno-"]:hover td { filter: brightness(0.95); }
 .griglia-dati tbody tr.attiva td { background: #fcd9a3; }
 .griglia-dati .indicatore-riga { color: #777; text-align: center; font-size: 10px; padding: 0; background: #fff; }
 .griglia-piede { font-size: 11px; color: #6f7680; padding: 3px 6px; border-top: 1px solid #e3e5e8; }

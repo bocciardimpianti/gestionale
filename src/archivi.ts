@@ -121,6 +121,8 @@ export interface Archivio {
   }[];
   // Ordinamento iniziale della griglia
   ordineIniziale?: { chiave: string; su: boolean };
+  // Classe CSS di una riga dell'elenco (es. colore tenue in base al giorno della settimana)
+  classeRiga?: (r: Record<string, unknown>) => string | null;
   // Valori proposti per un nuovo record
   valoriNuovo?: (ctx: { utenteId: string; admin: boolean }) => Promise<Record<string, unknown>>;
   // Titolo della scheda di un record esistente
@@ -307,6 +309,15 @@ export function scadenzaFgas(r: Record<string, unknown>) {
   return `${g <= 10 ? "⚠️" : "⏳"} ${g} ${g === 1 ? "giorno" : "giorni"}`;
 }
 const fgasDaDepositare = (r: Record<string, unknown>) => !r.documento && !r.depositato_il;
+
+// Colore tenue della riga in base al giorno della settimana della data (giorno-1 = lunedì … giorno-7 = domenica)
+export const NOMI_GIORNI = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+export const classeGiorno = (v: unknown) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? ""));
+  if (!m) return null;
+  const g = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay();
+  return `giorno-${g === 0 ? 7 : g}`;
+};
 
 export const ARCHIVI: Record<string, Archivio> = {
   fgas: {
@@ -633,6 +644,7 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "matricola", excel: ["Matricola"] },
     ],
     ordineIniziale: { chiave: "data", su: false },
+    classeRiga: (r) => classeGiorno(r.data),
     quandoCambia: oreRapporto,
     calcolaTotali: totaliRapporto,
     stampa: stampaRapporto,
@@ -1137,6 +1149,7 @@ export const ARCHIVI: Record<string, Archivio> = {
     chiaveImport: ["data", "numero_ddt", "fornitore"],
     // Dal più recente in base a quando è arrivato (importato da Drive o inserito a mano)
     ordineIniziale: { chiave: "creato_il", su: false },
+    classeRiga: (r) => classeGiorno(r.data),
     calcolaTotali: totaliDdt,
     valoriNuovo: async () => ({ data: dataIso(new Date()), stato: "Aperto" }),
     colonne: [

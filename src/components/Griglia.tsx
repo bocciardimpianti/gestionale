@@ -63,6 +63,8 @@ interface Props {
   onSelezionate?: (righe: Riga[]) => void;
   // Ricerca libera con sinonimi, singolare/plurale ed errori di battitura (es. elenco Materiali)
   ricercaFurba?: boolean;
+  // Classe in più per ogni riga (es. colore del giorno della settimana)
+  classeRiga?: (riga: Riga) => string | null;
 }
 
 const testo = (v: unknown) => (v === null || v === undefined ? "" : String(v));
@@ -75,7 +77,7 @@ export const mostra = (c: Colonna, r: Riga): string =>
   : c.tipo === "numero" ? (r[c.chiave] === null || r[c.chiave] === undefined ? "" : Number(r[c.chiave]).toLocaleString("it-IT")) : c.tipo === "booleano" ? (r[c.chiave] ? "sì" : "no") : testo(r[c.chiave]);
 
 // Griglia come nel programma originale: intestazioni ordinabili, riga filtri, riga selezionata arancione
-export default function Griglia({ colonne: tutteColonne, righe, selezionata, onSeleziona, onApri, onVisibili, ordineIniziale, ricerca = "", colonnaRicerca = "", onSpunta, azioniRiga, selezionabile = false, onSelezionate, ricercaFurba = false }: Props) {
+export default function Griglia({ colonne: tutteColonne, righe, selezionata, onSeleziona, onApri, onVisibili, ordineIniziale, ricerca = "", colonnaRicerca = "", onSpunta, azioniRiga, selezionabile = false, onSelezionate, ricercaFurba = false, classeRiga }: Props) {
   // Senza il permesso "Totali" le colonne con totali e importi non compaiono
   const { vedePrezzi } = useAuth();
   const colonne = useMemo(() => senzaPrezzi(tutteColonne, vedePrezzi).filter((c) => !c.nascostaInElenco), [tutteColonne, vedePrezzi]);
@@ -272,7 +274,7 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
               .filter((x) => x.v && x.v !== "/")
               .slice(0, 3);
             return (
-              <div key={r.id} className={`riga-telefono${r.id === selezionata ? " attiva" : ""}`}>
+              <div key={r.id} className={`riga-telefono${r.id === selezionata ? " attiva" : ""}${classeRiga?.(r) ? " " + classeRiga(r) : ""}`}>
                 <button type="button" className="riga-telefono-apri"
                   onPointerDown={(e) => {
                     premutoALungo.current = false;
@@ -424,7 +426,7 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
             {visibili.slice(primo, ultimo).map((r) => (
               <tr
                 key={r.id}
-                className={r.id === selezionata ? "attiva" : ""}
+                className={[r.id === selezionata ? "attiva" : "", classeRiga?.(r) ?? ""].join(" ").trim() || undefined}
                 onClick={() => onSeleziona(r.id)}
                 onDoubleClick={() => onApri(r)}
               >
