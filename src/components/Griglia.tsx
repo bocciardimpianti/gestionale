@@ -72,7 +72,7 @@ interface Props {
   // Classe in più per ogni riga (es. colore del giorno della settimana)
   classeRiga?: (riga: Riga) => string | null;
   // Righe divise per gruppi con un titolo (es. un titolo per ogni giorno), quando l'elenco è ordinato per "chiave"
-  gruppoRiga?: { chiave: string; titolo: (riga: Riga) => string; conteggio?: (n: number) => string };
+  gruppoRiga?: { per: Record<string, (riga: Riga) => string>; titolo: (g: string) => string; conteggio?: (n: number) => string };
 }
 
 const GIORNI_BREVI = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
@@ -241,12 +241,13 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
   const ALTEZZA_RIGA = fotoGrandi ? (tabletFoto ? 35 : 27) : 21;
   // Righe e titoli dei gruppi (es. "Lunedì 23 novembre 2026"), solo con l'elenco ordinato per la colonna del gruppo
   const voci = useMemo<Voce[]>(() => {
-    if (!gruppoRiga || ordine.chiave !== gruppoRiga.chiave) return visibili;
+    const valoreGruppo = gruppoRiga?.per[ordine.chiave];
+    if (!gruppoRiga || !valoreGruppo) return visibili;
     const out: Voce[] = [];
     let prec: string | null = null, cur: Titolo | null = null;
     for (const r of visibili) {
-      const g = testo(r[gruppoRiga.chiave]);
-      if (g !== prec || !cur) { cur = { gruppo: true, chiave: `g-${g}-${out.length}`, titolo: gruppoRiga.titolo(r), n: 0 }; out.push(cur); prec = g; }
+      const g = valoreGruppo(r);
+      if (g !== prec || !cur) { cur = { gruppo: true, chiave: `g-${g}-${out.length}`, titolo: gruppoRiga.titolo(g), n: 0 }; out.push(cur); prec = g; }
       cur.n++;
       out.push(r);
     }

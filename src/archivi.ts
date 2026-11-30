@@ -124,7 +124,8 @@ export interface Archivio {
   // Classe CSS di una riga dell'elenco (es. colore tenue in base al giorno della settimana)
   classeRiga?: (r: Record<string, unknown>) => string | null;
   // Elenco diviso con un titolo per gruppo (es. un titolo per ogni giorno) quando è ordinato per "chiave"
-  gruppoRiga?: { chiave: string; titolo: (r: Record<string, unknown>) => string; conteggio?: (n: number) => string };
+  // "per": per ogni colonna di ordinamento, il valore che forma il gruppo (es. il giorno); "titolo" lo trasforma nel titolo
+  gruppoRiga?: { per: Record<string, (r: Record<string, unknown>) => string>; titolo: (g: string) => string; conteggio?: (n: number) => string };
   // Valori proposti per un nuovo record
   valoriNuovo?: (ctx: { utenteId: string; admin: boolean }) => Promise<Record<string, unknown>>;
   // Titolo della scheda di un record esistente
@@ -645,7 +646,7 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "matricola", excel: ["Matricola"] },
     ],
     ordineIniziale: { chiave: "data", su: false },
-    gruppoRiga: { chiave: "data", titolo: (r) => titoloGiorno(r.data), conteggio: (n) => (n === 1 ? "1 rapportino" : `${n} rapportini`) },
+    gruppoRiga: { per: { data: (r) => String(r.data ?? "") }, titolo: titoloGiorno, conteggio: (n) => (n === 1 ? "1 rapportino" : `${n} rapportini`) },
     quandoCambia: oreRapporto,
     calcolaTotali: totaliRapporto,
     stampa: stampaRapporto,
@@ -1150,12 +1151,14 @@ export const ARCHIVI: Record<string, Archivio> = {
     chiaveImport: ["data", "numero_ddt", "fornitore"],
     // Dal più recente in base a quando è arrivato (importato da Drive o inserito a mano)
     ordineIniziale: { chiave: "creato_il", su: false },
-    gruppoRiga: { chiave: "data", titolo: (r) => titoloGiorno(r.data), conteggio: (n) => `${n} DDT` },
+    // Un titolo per giorno: del documento (ordinati per Data) o di arrivo (ordinati per Arrivato, l'ordine normale)
+    gruppoRiga: { per: { data: (r) => String(r.data ?? ""), creato_il: (r) => (r.creato_il ? dataIso(new Date(String(r.creato_il))) ?? "" : "") },
+      titolo: titoloGiorno, conteggio: (n) => `${n} DDT` },
     calcolaTotali: totaliDdt,
     valoriNuovo: async () => ({ data: dataIso(new Date()), stato: "Aperto" }),
     colonne: [
       { chiave: "fornitore", titolo: "Nominativo", excel: "Nominativo", larghezza: 165, riferimento: { campo: "fornitore_id", tabella: "fornitori" } },
-      { chiave: "data", titolo: "Data", excel: "Data", larghezza: 78, tipo: "data" },
+      { chiave: "data", titolo: "Data", excel: "Data", larghezza: 86, tipo: "data" },
       // Giorno e ora in cui il DDT è arrivato nel gestionale (dalla mail/Drive o inserito a mano)
       { chiave: "creato_il", titolo: "Arrivato", excel: "Arrivato il", larghezza: 108,
         valore: (r) => (r.creato_il ? new Date(String(r.creato_il)).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "") },
