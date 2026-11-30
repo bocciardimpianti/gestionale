@@ -216,6 +216,9 @@ label.interruttore { flex-direction: row; align-items: center; gap: 6px; }
 .legenda-giorni { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 6px; font-size: 11px; }
 .legenda-giorni span { padding: 1px 8px; border-radius: 9px; border: 1px solid rgba(0, 0, 0, 0.08); color: #445; }
 .griglia-dati tbody tr[class*="giorno-"]:hover td { filter: brightness(0.95); }
+/* Cambio di giorno: linea scura sopra la prima riga del giorno (ombra interna: l'altezza delle righe non cambia) */
+.griglia-dati tbody tr.inizio-gruppo td { box-shadow: inset 0 2px 0 #46535c; }
+.riga-telefono.inizio-gruppo { margin-top: 12px; border-top: 3px solid #46535c; }
 .griglia-dati tbody tr.attiva td { background: #fcd9a3; }
 .griglia-dati .indicatore-riga { color: #777; text-align: center; font-size: 10px; padding: 0; background: #fff; }
 .griglia-piede { font-size: 11px; color: #6f7680; padding: 3px 6px; border-top: 1px solid #e3e5e8; }
@@ -2621,3 +2624,6 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .finestra-scheda .pannello-linguetta { background: #e9f1f2 !important; }
 .finestra-scheda .linguette { background: #e9f1f2; }
 .finestra-scheda .voce-piede, .finestra-scheda .gruppo-piede { background: #fff; }
+
+/* Riga selezionata che è anche la prima del giorno: tiene sia la linea del giorno sia la sottolineatura */
+.griglia-dati tbody tr.attiva.inizio-gruppo td { box-shadow: inset 0 2px 0 #46535c, inset 0 -1px 0 var(--ottanio); }

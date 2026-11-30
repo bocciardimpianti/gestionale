@@ -19,6 +19,8 @@ export const COLORI_STATO: Record<string, string> = {
 };
 
 export interface Colonna {
+  // Data preceduta dal giorno della settimana (es. "Lun 23/11/2026")
+  conGiorno?: boolean;
   chiave: string;
   titolo: string;
   larghezza: number;
@@ -65,19 +67,26 @@ interface Props {
   ricercaFurba?: boolean;
   // Classe in più per ogni riga (es. colore del giorno della settimana)
   classeRiga?: (riga: Riga) => string | null;
+  // Stesso valore = stesso gruppo; al cambio di gruppo una linea scura sopra la riga (es. cambio di giorno)
+  gruppoRiga?: (riga: Riga) => string;
 }
 
+const GIORNI_BREVI = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
+const giornoBreve = (v: unknown) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v));
+  return m ? GIORNI_BREVI[new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getDay()] + " " : "";
+};
 const testo = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 export const euro = (v: unknown) =>
   v === null || v === undefined || v === "" ? "" : Number(v).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 export const mostra = (c: Colonna, r: Riga): string =>
   c.valore ? testo(c.valore(r))
-  : c.tipo === "data" ? dataIt(r[c.chiave]) : c.tipo === "euro" ? euro(r[c.chiave])
+  : c.tipo === "data" ? (c.conGiorno && r[c.chiave] ? giornoBreve(r[c.chiave]) : "") + dataIt(r[c.chiave]) : c.tipo === "euro" ? euro(r[c.chiave])
   : c.tipo === "percentuale" ? (r[c.chiave] === null || r[c.chiave] === undefined ? "" : `${Number(r[c.chiave]).toLocaleString("it-IT")}%`)
   : c.tipo === "numero" ? (r[c.chiave] === null || r[c.chiave] === undefined ? "" : Number(r[c.chiave]).toLocaleString("it-IT")) : c.tipo === "booleano" ? (r[c.chiave] ? "sì" : "no") : testo(r[c.chiave]);
 
 // Griglia come nel programma originale: intestazioni ordinabili, riga filtri, riga selezionata arancione
-export default function Griglia({ colonne: tutteColonne, righe, selezionata, onSeleziona, onApri, onVisibili, ordineIniziale, ricerca = "", colonnaRicerca = "", onSpunta, azioniRiga, selezionabile = false, onSelezionate, ricercaFurba = false, classeRiga }: Props) {
+export default function Griglia({ colonne: tutteColonne, righe, selezionata, onSeleziona, onApri, onVisibili, ordineIniziale, ricerca = "", colonnaRicerca = "", onSpunta, azioniRiga, selezionabile = false, onSelezionate, ricercaFurba = false, classeRiga, gruppoRiga }: Props) {
   // Senza il permesso "Totali" le colonne con totali e importi non compaiono
   const { vedePrezzi } = useAuth();
   const colonne = useMemo(() => senzaPrezzi(tutteColonne, vedePrezzi).filter((c) => !c.nascostaInElenco), [tutteColonne, vedePrezzi]);
@@ -268,13 +277,13 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
           const el = e.currentTarget;
           if (el.scrollTop + el.clientHeight > el.scrollHeight - 400 && quanti < visibili.length) setQuanti((q) => q + 60);
         }}>
-          {visibili.slice(0, quanti).map((r) => {
+          {visibili.slice(0, quanti).map((r, i) => {
             const dettagli = altre
               .map((c) => ({ c, v: mostra(c, r).trim() }))
               .filter((x) => x.v && x.v !== "/")
               .slice(0, 3);
             return (
-              <div key={r.id} className={`riga-telefono${r.id === selezionata ? " attiva" : ""}${classeRiga?.(r) ? " " + classeRiga(r) : ""}`}>
+              <div key={r.id} className={`riga-telefono${r.id === selezionata ? " attiva" : ""}${classeRiga?.(r) ? " " + classeRiga(r) : ""}${gruppoRiga && i > 0 && gruppoRiga(visibili[i - 1]) !== gruppoRiga(r) ? " inizio-gruppo" : ""}`}>
                 <button type="button" className="riga-telefono-apri"
                   onPointerDown={(e) => {
                     premutoALungo.current = false;
@@ -423,10 +432,11 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
           </thead>
           <tbody>
             {primo > 0 && <tr style={{ height: primo * ALTEZZA_RIGA }} />}
-            {visibili.slice(primo, ultimo).map((r) => (
+            {visibili.slice(primo, ultimo).map((r, i) => (
               <tr
                 key={r.id}
-                className={[r.id === selezionata ? "attiva" : "", classeRiga?.(r) ?? ""].join(" ").trim() || undefined}
+                className={[r.id === selezionata ? "attiva" : "", classeRiga?.(r) ?? "",
+                  gruppoRiga && primo + i > 0 && gruppoRiga(visibili[primo + i - 1]) !== gruppoRiga(r) ? "inizio-gruppo" : ""].join(" ").trim() || undefined}
                 onClick={() => onSeleziona(r.id)}
                 onDoubleClick={() => onApri(r)}
               >

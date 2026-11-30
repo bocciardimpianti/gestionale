@@ -123,6 +123,8 @@ export interface Archivio {
   ordineIniziale?: { chiave: string; su: boolean };
   // Classe CSS di una riga dell'elenco (es. colore tenue in base al giorno della settimana)
   classeRiga?: (r: Record<string, unknown>) => string | null;
+  // Righe dello stesso gruppo (es. stessa data): una linea scura separa un gruppo dal successivo
+  gruppoRiga?: (r: Record<string, unknown>) => string;
   // Valori proposti per un nuovo record
   valoriNuovo?: (ctx: { utenteId: string; admin: boolean }) => Promise<Record<string, unknown>>;
   // Titolo della scheda di un record esistente
@@ -645,6 +647,7 @@ export const ARCHIVI: Record<string, Archivio> = {
     ],
     ordineIniziale: { chiave: "data", su: false },
     classeRiga: (r) => classeGiorno(r.data),
+    gruppoRiga: (r) => String(r.data ?? ""),
     quandoCambia: oreRapporto,
     calcolaTotali: totaliRapporto,
     stampa: stampaRapporto,
@@ -679,7 +682,7 @@ export const ARCHIVI: Record<string, Archivio> = {
       };
     },
     colonne: [
-      { chiave: "data", titolo: "Data", excel: "Data", larghezza: 82, tipo: "data", oraIn: ["ora_inizio", "ora_fine"] },
+      { chiave: "data", titolo: "Data", excel: "Data", larghezza: 116, tipo: "data", conGiorno: true, oraIn: ["ora_inizio", "ora_fine"] },
       { chiave: "pagamento_contanti", titolo: "Pagamento in contanti", excel: "Pagamento in contanti", larghezza: 60, tipo: "booleano" },
       { chiave: "considera_totale_preventivo", titolo: "Considera totale preventivo", excel: "Considera totale preventivo", larghezza: 40, tipo: "booleano" },
       { chiave: "numero", titolo: "Numero", excel: "Numero", larghezza: 44 },
@@ -1150,11 +1153,12 @@ export const ARCHIVI: Record<string, Archivio> = {
     // Dal più recente in base a quando è arrivato (importato da Drive o inserito a mano)
     ordineIniziale: { chiave: "creato_il", su: false },
     classeRiga: (r) => classeGiorno(r.data),
+    gruppoRiga: (r) => String(r.data ?? ""),
     calcolaTotali: totaliDdt,
     valoriNuovo: async () => ({ data: dataIso(new Date()), stato: "Aperto" }),
     colonne: [
       { chiave: "fornitore", titolo: "Nominativo", excel: "Nominativo", larghezza: 165, riferimento: { campo: "fornitore_id", tabella: "fornitori" } },
-      { chiave: "data", titolo: "Data", excel: "Data", larghezza: 78, tipo: "data" },
+      { chiave: "data", titolo: "Data", excel: "Data", larghezza: 112, tipo: "data", conGiorno: true },
       // Giorno e ora in cui il DDT è arrivato nel gestionale (dalla mail/Drive o inserito a mano)
       { chiave: "creato_il", titolo: "Arrivato", excel: "Arrivato il", larghezza: 108,
         valore: (r) => (r.creato_il ? new Date(String(r.creato_il)).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "") },
