@@ -42,6 +42,10 @@ export interface Colonna {
 }
 
 type Riga = Record<string, unknown> & { id: number };
+// Titolo di un gruppo di righe (es. un giorno) inserito nell'elenco
+type Titolo = { gruppo: true; chiave: string; titolo: string; n: number };
+type Voce = Riga | Titolo;
+const eTitolo = (v: Voce): v is Titolo => (v as Titolo).gruppo === true;
 
 interface Props {
   colonne: Colonna[];
@@ -67,8 +71,8 @@ interface Props {
   ricercaFurba?: boolean;
   // Classe in più per ogni riga (es. colore del giorno della settimana)
   classeRiga?: (riga: Riga) => string | null;
-  // Stesso valore = stesso gruppo; al cambio di gruppo una linea scura sopra la riga (es. cambio di giorno)
-  gruppoRiga?: (riga: Riga) => string;
+  // Righe divise per gruppi con un titolo (es. un titolo per ogni giorno), quando l'elenco è ordinato per "chiave"
+  gruppoRiga?: { chiave: string; titolo: (riga: Riga) => string; conteggio?: (n: number) => string };
 }
 
 const GIORNI_BREVI = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
@@ -235,8 +239,21 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
   const tabletFoto = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse) and (min-width: 700px)").matches;
   const fotoGrandi = colonne.some((c) => c.tipo === "miniatura");
   const ALTEZZA_RIGA = fotoGrandi ? (tabletFoto ? 35 : 27) : 21;
+  // Righe e titoli dei gruppi (es. "Lunedì 23 novembre 2026"), solo con l'elenco ordinato per la colonna del gruppo
+  const voci = useMemo<Voce[]>(() => {
+    if (!gruppoRiga || ordine.chiave !== gruppoRiga.chiave) return visibili;
+    const out: Voce[] = [];
+    let prec: string | null = null, cur: Titolo | null = null;
+    for (const r of visibili) {
+      const g = testo(r[gruppoRiga.chiave]);
+      if (g !== prec || !cur) { cur = { gruppo: true, chiave: `g-${g}-${out.length}`, titolo: gruppoRiga.titolo(r), n: 0 }; out.push(cur); prec = g; }
+      cur.n++;
+      out.push(r);
+    }
+    return out;
+  }, [visibili, gruppoRiga, ordine.chiave]);
   const primo = Math.max(0, Math.floor(finestra.alto / ALTEZZA_RIGA) - 20);
-  const ultimo = Math.min(visibili.length, primo + Math.ceil(finestra.altezza / ALTEZZA_RIGA) + 40);
+  const ultimo = Math.min(voci.length, primo + Math.ceil(finestra.altezza / ALTEZZA_RIGA) + 40);
 
   const ordina = (chiave: string) =>
     setOrdine((o) => ({ chiave, su: o.chiave === chiave ? !o.su : true }));
@@ -275,15 +292,17 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
         </div>
         <div className="elenco-telefono-righe" onScroll={(e) => {
           const el = e.currentTarget;
-          if (el.scrollTop + el.clientHeight > el.scrollHeight - 400 && quanti < visibili.length) setQuanti((q) => q + 60);
+          if (el.scrollTop + el.clientHeight > el.scrollHeight - 400 && quanti < voci.length) setQuanti((q) => q + 60);
         }}>
-          {visibili.slice(0, quanti).map((r, i) => {
+          {voci.slice(0, quanti).map((v) => {
+            if (eTitolo(v)) return <div key={v.chiave} className="titolo-gruppo-telefono">{v.titolo}<span>{gruppoRiga?.conteggio?.(v.n) ?? v.n}</span></div>;
+            const r = v;
             const dettagli = altre
               .map((c) => ({ c, v: mostra(c, r).trim() }))
               .filter((x) => x.v && x.v !== "/")
               .slice(0, 3);
             return (
-              <div key={r.id} className={`riga-telefono${r.id === selezionata ? " attiva" : ""}${classeRiga?.(r) ? " " + classeRiga(r) : ""}${gruppoRiga && i > 0 && gruppoRiga(visibili[i - 1]) !== gruppoRiga(r) ? " inizio-gruppo" : ""}`}>
+              <div key={r.id} className={`riga-telefono${r.id === selezionata ? " attiva" : ""}${classeRiga?.(r) ? " " + classeRiga(r) : ""}`}>
                 <button type="button" className="riga-telefono-apri"
                   onPointerDown={(e) => {
                     premutoALungo.current = false;
@@ -432,11 +451,12 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
           </thead>
           <tbody>
             {primo > 0 && <tr style={{ height: primo * ALTEZZA_RIGA }} />}
-            {visibili.slice(primo, ultimo).map((r, i) => (
+            {voci.slice(primo, ultimo).map((v) => eTitolo(v) ? (
+              <tr key={v.chiave} className="titolo-gruppo"><td colSpan={colonne.length + 1}>{v.titolo}<span>{gruppoRiga?.conteggio?.(v.n) ?? v.n}</span></td></tr>
+            ) : ((r: Riga) => (
               <tr
                 key={r.id}
-                className={[r.id === selezionata ? "attiva" : "", classeRiga?.(r) ?? "",
-                  gruppoRiga && primo + i > 0 && gruppoRiga(visibili[primo + i - 1]) !== gruppoRiga(r) ? "inizio-gruppo" : ""].join(" ").trim() || undefined}
+                className={[r.id === selezionata ? "attiva" : "", classeRiga?.(r) ?? ""].join(" ").trim() || undefined}
                 onClick={() => onSeleziona(r.id)}
                 onDoubleClick={() => onApri(r)}
               >
@@ -477,8 +497,8 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
                   )
                 ))}
               </tr>
-            ))}
-            {ultimo < visibili.length && <tr style={{ height: (visibili.length - ultimo) * ALTEZZA_RIGA }} />}
+            ))(v))}
+            {ultimo < voci.length && <tr style={{ height: (voci.length - ultimo) * ALTEZZA_RIGA }} />}
           </tbody>
         </table>
       </div>

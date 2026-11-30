@@ -28,7 +28,7 @@ import DdtInArrivo from "../components/DdtInArrivo";
 import ProgettiDaSmistare from "../components/ProgettiDaSmistare";
 import { categoriaDa } from "../categorie";
 import { stampaEtichette } from "../etichette";
-import { prendiInCarico, NOMI_GIORNI } from "../archivi";
+import { prendiInCarico } from "../archivi";
 import BannerNotifiche from "../components/BannerNotifiche";
 import { avvisaRichiesta, controllaConti } from "../notifiche";
 import FiltriCategoria from "../components/FiltriCategoria";
@@ -680,11 +680,6 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
       )}
       {galleria && cfg.galleria && (
         <Galleria cfg={cfg} righe={visibili} archivio={cfg.sezione} onApri={(r) => setScheda(r)} />
-      )}
-      {cfg.classeRiga && !galleria && (
-        <div className="legenda-giorni" title="Colore delle righe in base al giorno della data">
-          {NOMI_GIORNI.map((g, i) => <span key={g} className={`giorno-${i + 1}`}>{g.slice(0, 3)}</span>)}
-        </div>
       )}
       <div style={{ display: galleria ? "none" : "contents" }}>
       <Griglia
