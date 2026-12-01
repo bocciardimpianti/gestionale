@@ -158,14 +158,33 @@ export async function smistaProgetti(avanzamento: (s: string) => void = () => {}
         // Anche l'oggetto e il testo della mail aiutano a capire cliente e argomento
         if (x.mail) testo = `${x.mail.oggetto ?? ""}\n${(x.mail.testo ?? "").slice(0, 3000)}\n${testo}`;
         const { categoria, parole } = categoriaDi(x.nome_file, x.cartella ?? "", testo, x.tipo);
-        // Nei preventivi dei fornitori il nome del fornitore e quello dell'azienda non sono il cliente
+        // Fornitori (Palagini, CLLAT, MEF…) e la nostra azienda non sono mai il cliente: nemmeno se in anagrafica clienti
+        // c'è una voce con lo stesso nome. Si confronta la prima parola significativa del nome (es. "palagini").
+        fornitori ??= await leggiTutto("fornitori", "nome", true).then((f) => (f as unknown as { nome: string }[]).map((y) => normalizza(y.nome))).catch(() => []);
+        const chiaviFornitori = new Set(["bocciardi", ...fornitori.map((n) => n.split(" ").find((w) => w.length >= 3 && !VUOTE.has(w)) ?? "").filter(Boolean)]);
+        const ammessi = clienti.filter((c) => {
+          const n = normalizza(c.nome);
+          return !fornitori!.includes(n) && !n.split(" ").some((w) => chiaviFornitori.has(w));
+        });
         const daFornitore = categoria === PREVENTIVI_FORNITORI.nome;
-        if (daFornitore) fornitori ??= await leggiTutto("fornitori", "nome", true).then((f) => (f as unknown as { nome: string }[]).map((y) => normalizza(y.nome))).catch(() => []);
-        const ammessi = daFornitore ? clienti.filter((c) => { const n = normalizza(c.nome); return !/bocciardi/.test(n) && !fornitori!.includes(n); }) : clienti;
-        const { cliente, candidati } = clienteDi(daFornitore ? x.nome_file.replace(/^[^-]+ - /, "") : x.nome_file, daFornitore ? "" : x.cartella ?? "", testo, ammessi);
+        // Offerte Palagini: il cliente è scritto nell'oggetto dopo l'asterisco (es. "XC/STD/2769362 30/11/2026 * Fabio").
+        // Vale solo quello: nel PDF ci sono anche il fornitore, noi e altri nomi.
+        const riferimento = (x.mail?.oggetto ?? "").split("*")[1]?.trim() ?? "";
+        let { cliente, candidati } = riferimento
+          ? clienteDi(riferimento, "", riferimento, ammessi)
+          : clienteDi(daFornitore ? x.nome_file.replace(/^[^-]+ - /, "") : x.nome_file, daFornitore ? "" : x.cartella ?? "", testo, ammessi);
+        // Solo il nome (es. "Fabio", senza cognome) e più clienti con quel nome: si lascia da assegnare, con i possibili
+        if (riferimento && !cliente) {
+          const parole = normalizza(riferimento).split(" ").filter((w) => w.length >= 3 && !VUOTE.has(w));
+          const possibili = ammessi.filter((c) => { const n = normalizza(c.nome).split(" "); return parole.some((w) => n.some((v) => quasiUguale(v, w))); });
+          if (possibili.length === 1 && parole.length) cliente = { ...possibili[0], punti: 3 };
+          else candidati = possibili.slice(0, 6).map((c) => ({ ...c, punti: 1 }));
+        }
         const motivo = cliente
           ? `cliente "${cliente.nome}" trovato ${normalizza(`${x.cartella ?? ""} ${x.nome_file}`).includes(normalizza(cliente.nome).split(" ")[0]) ? "nel nome del file o della cartella" : "nel testo"}${parole.length ? ` · argomento da: ${parole.join(", ")}` : ""}`
-          : candidati.length ? `più clienti possibili: ${candidati.map((c) => c.nome).join(", ")}` : "nessun cliente dell'anagrafica trovato nel file";
+          : riferimento
+            ? `nell'oggetto c'è "${riferimento}": ${candidati.length ? `più clienti possibili: ${candidati.map((c) => c.nome).join(", ")}` : "nessun cliente con questo nome in anagrafica"}`
+            : candidati.length ? `più clienti possibili: ${candidati.map((c) => c.nome).join(", ")}` : "nessun cliente dell'anagrafica trovato nel file";
         await supabase.from("progetti_file").update({
           stato: cliente ? "smistato" : "da_smistare", cliente_id: cliente?.id ?? null, categoria, motivo, aggiornato_il: new Date().toISOString(),
         }).eq("id", x.id);

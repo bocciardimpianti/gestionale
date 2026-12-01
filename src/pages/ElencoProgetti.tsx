@@ -123,7 +123,7 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
               <div className="ep-riga1">
                 <span className="ep-nome">
                   <button type="button" className="link pc-nome" title="Apri il file" onClick={() => apriProgetto(x)}>{preventivi ? titoloSenzaFornitore(x) : x.nome_file}</button>
-                  <span className="piccolo">{new Date(x.creato_il).toLocaleDateString("it-IT")}{x.mail?.oggetto && !preventivi ? ` · mail: ${x.mail.oggetto}` : ""}</span>
+                  <span className="piccolo">{new Date(x.creato_il).toLocaleDateString("it-IT")}{x.mail?.oggetto && !preventivi ? ` · mail: ${x.mail.oggetto}` : ""}{!assegnato(x) && x.motivo ? ` · ${x.motivo}` : ""}</span>
                 </span>
                 <span className={`ep-cliente${assegnato(x) ? "" : " nessuno"}`}>{assegnato(x) ? `👤 ${x.cliente?.nome}` : "senza cliente"}</span>
               </div>
