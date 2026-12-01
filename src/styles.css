@@ -2644,3 +2644,8 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 /* Ricerca dentro i materiali dei documenti */
 .griglia-dati td.cella-trovato { background: #fff6cc; font-weight: 600; }
 .trovati-materiali { margin: 0 0 6px; }
+
+/* Barra di ricerca divisa: a sinistra la ricerca normale, a destra il materiale dentro i documenti (si combinano) */
+.ricerca label.ricerca-materiale { flex: 1; border-left: 2px solid var(--ottanio, #1d7f8c); background: #f1f9fa; }
+.ricerca label.ricerca-materiale svg { color: var(--ottanio, #1d7f8c); flex: none; }
+.ricerca label.ricerca-materiale:focus-within { background: #e3f3f5; }

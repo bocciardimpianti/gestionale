@@ -9,7 +9,7 @@ import readXlsxFile from "read-excel-file";
 import writeXlsxFile from "write-excel-file";
 import {
   ChevronRight, Columns3, Database, Filter, FileDown, FileUp, Folder, FolderOpen, FolderPlus, Printer, QrCode, RefreshCw, UserCheck,
-  RotateCcw, Search, Sheet, Trash2, Undo2,
+  RotateCcw, Search, Sheet, Trash2, Undo2, PackageSearch,
   FileOutput, Image as ImageIcon,
 } from "lucide-react";
 import { dataIso, leggiTutto, registra, supabase, vuoto } from "../supabase";
@@ -118,12 +118,13 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
   // Colonna in cui cercare ("" = tutte)
   const [colonnaRicerca, setColonnaRicerca] = useState("");
   // Ricerca dentro i materiali dei documenti (es. quale DDT contiene un raccordo): id del documento → righe trovate
-  const NEI_MATERIALI = "__materiali";
-  const neiMateriali = colonnaRicerca === NEI_MATERIALI && !!cfg.righe;
+  // Seconda barra di ricerca (metà destra), si combina con quella normale
+  const [ricercaMateriale, setRicercaMateriale] = useState("");
+  const neiMateriali = !!cfg.righe && ricercaMateriale.trim().length >= 2;
   const [trovatiNeiMateriali, setTrovatiNeiMateriali] = useState<Map<number, string[]> | null>(null);
   const [cercaMateriali, setCercaMateriali] = useState("");
   useEffect(() => {
-    const testo = ricerca.trim();
+    const testo = ricercaMateriale.trim();
     if (!neiMateriali || testo.length < 2) { setTrovatiNeiMateriali(null); setCercaMateriali(""); return; }
     let attivo = true;
     setCercaMateriali("Cerco nei materiali…");
@@ -157,7 +158,7 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
       setCercaMateriali("");
     }, 400);
     return () => { attivo = false; window.clearTimeout(t); };
-  }, [ricerca, neiMateriali, cfg.righe, cfg.sezione]);
+  }, [ricercaMateriale, neiMateriali, cfg.righe, cfg.sezione]);
   const [galleria, setGalleria] = useState(false);
   const [categoriaRapida, setCategoriaRapida] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -585,7 +586,6 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
         <div className="ricerca">
           <select value={colonnaRicerca} onChange={(e) => setColonnaRicerca(e.target.value)} title="Colonna in cui cercare">
             <option value="">Tutte le colonne</option>
-            {cfg.righe && <option value={NEI_MATERIALI}>🔎 Materiali dentro {cfg.sezione === "ddt_acquisto" ? "i DDT" : cfg.sezione === "rapporti" ? "i rapportini" : cfg.sezione === "preventivi" ? "i preventivi" : "i documenti"}</option>}
             {colonne.filter((c) => c.tipo !== "immagine" && c.tipo !== "miniatura" && c.tipo !== "booleano").map((c) => (
               <option key={c.chiave} value={c.chiave}>{c.titolo}</option>
             ))}
@@ -594,12 +594,19 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
             <Search size={16} />
             <input
               type="search"
-              placeholder={neiMateriali ? "Materiale da cercare (descrizione o codice)…" : colonnaRicerca ? `Cerca in "${colonne.find((c) => c.chiave === colonnaRicerca)?.titolo ?? ""}"…` : "Cerca in tutte le colonne…"}
+              placeholder={colonnaRicerca ? `Cerca in "${colonne.find((c) => c.chiave === colonnaRicerca)?.titolo ?? ""}"…` : "Cerca in tutte le colonne…"}
               value={ricerca}
               onChange={(e) => setRicerca(e.target.value)}
             />
           </label>
           <MicDettatura onTesto={setRicerca} />
+          {cfg.righe && (
+            <label className="ricerca-materiale" title="Cerca un materiale dentro i documenti (descrizione, descrizione del fornitore, codice). Si combina con la ricerca a sinistra.">
+              <PackageSearch size={16} />
+              <input type="search" value={ricercaMateriale} onChange={(e) => setRicercaMateriale(e.target.value)}
+                placeholder={`Materiale dentro ${cfg.sezione === "ddt_acquisto" ? "i DDT" : cfg.sezione === "rapporti" ? "i rapportini" : cfg.sezione === "preventivi" ? "i preventivi" : "i documenti"}…`} />
+            </label>
+          )}
         </div>
         <div className="pulsanti" onClick={(e) => e.stopPropagation()}>
           {cfg.galleria && (
@@ -752,9 +759,9 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
       {galleria && cfg.galleria && (
         <Galleria cfg={cfg} righe={visibili} archivio={cfg.sezione} onApri={(r) => setScheda(r)} />
       )}
-      {neiMateriali && ricerca.trim().length >= 2 && (
+      {neiMateriali && (
         <p className={cercaMateriali.startsWith("Errore") ? "errore" : "piccolo trovati-materiali"}>
-          {cercaMateriali || `"${ricerca.trim()}" trovato in ${righeFiltrate.length} ${cfg.sezione === "ddt_acquisto" ? "DDT" : "documenti"}: i materiali trovati sono nella colonna "Materiale trovato".`}
+          {cercaMateriali || `"${ricercaMateriale.trim()}" trovato in ${righeFiltrate.length} ${cfg.sezione === "ddt_acquisto" ? "DDT" : "documenti"}: i materiali trovati sono nella colonna "Materiale trovato".`}
         </p>
       )}
       <div style={{ display: galleria ? "none" : "contents" }}>
@@ -767,11 +774,11 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
         onApri={(r) => setScheda(r)}
         onVisibili={setVisibili}
         ordineIniziale={rapida?.ordine ?? cfg.ordineIniziale}
-        ricerca={neiMateriali ? "" : ricerca}
+        ricerca={ricerca}
         ricercaFurba={cfg.sezione === "materiali"}
         classeRiga={cfg.classeRiga}
         gruppoRiga={cfg.gruppoRiga}
-        colonnaRicerca={neiMateriali ? "" : colonnaRicerca}
+        colonnaRicerca={colonnaRicerca}
         onSpunta={!nelCestino && puo(cfg.sezione, "modificare") ? spunta : undefined}
         selezionabile={!cfg.colonne.some((c) => c.somma)}
         onSelezionate={setSelezionate}
