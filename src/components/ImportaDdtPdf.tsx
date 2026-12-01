@@ -86,7 +86,7 @@ export default function ImportaDdtPdf({ onChiudi, onFinito, onCorreggi, fileIniz
     if (fid) {
       const { data } = await supabase.from("abbinamenti_fornitore").select("codice, materiale_id").eq("fornitore_id", fid);
       ricordati = new Map((data ?? []).map((a) => [norm(a.codice), a.materiale_id as number]));
-      setDoppione(await cercaDoppione(fid, ddt.numeroDdt));
+      setDoppione(await cercaDoppione(fid, ddt.numeroDdt, ddt.data));
     }
     const nuove = abbina(ddt, materiali, ricordati);
     setRighe((rr) => nuove.map((n, i) => (rr[i] && ["scelto", "libera"].includes(rr[i].stato) ? rr[i] : n)));
@@ -152,7 +152,7 @@ export default function ImportaDdtPdf({ onChiudi, onFinito, onCorreggi, fileIniz
     if (!ddt || !fornitore || !file || bloccato) return;
     setInCorso(true);
     try {
-      const gia = await cercaDoppione(fornitore.id, ddt.numeroDdt);
+      const gia = await cercaDoppione(fornitore.id, ddt.numeroDdt, ddt.data);
       if (gia) {
         setDoppione(gia);
         setInCorso(false);
@@ -226,7 +226,7 @@ export default function ImportaDdtPdf({ onChiudi, onFinito, onCorreggi, fileIniz
                   <>
                     <label>Numero DDT<input value={ddt.numeroDdt}
                       onChange={(e) => setDdt({ ...ddt, numeroDdt: e.target.value })}
-                      onBlur={async () => setDoppione(fornitoreId ? await cercaDoppione(fornitoreId, ddt.numeroDdt) : "")} /></label>
+                      onBlur={async () => setDoppione(fornitoreId ? await cercaDoppione(fornitoreId, ddt.numeroDdt, ddt.data) : "")} /></label>
                     <label>Data<input type="date" value={ddt.data} onChange={(e) => setDdt({ ...ddt, data: e.target.value })} /></label>
                   </>
                 ) : (

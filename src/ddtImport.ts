@@ -82,15 +82,20 @@ export const ETICHETTE: Record<Stato, { testo: string; colore: string }> = {
   libera: { testo: "Riga senza magazzino", colore: "verde" },
 };
 
-// DDT già caricati con questo numero; quelli senza righe sono salvataggi interrotti (dalla connessione) da completare
-export async function ddtConNumero(fornitoreId: number, numero: string) {
-  const { data } = await supabase.from("ddt_acquisto").select("id, data, righe:righe_ddt_acquisto(count)").eq("fornitore_id", fornitoreId).eq("numero_ddt", numero.trim()).is("eliminato_il", null);
-  return ((data ?? []) as unknown as { id: number; data: string; righe: { count: number }[] }[]).map((d) => ({ id: d.id, data: d.data, vuoto: !(d.righe?.[0]?.count > 0) }));
+// DDT già caricati con questo numero (i fornitori ricominciano la numerazione ogni anno: con la data si guarda
+// solo lo stesso anno). Quelli senza righe possono essere salvataggi interrotti dalla connessione, da completare.
+export async function ddtConNumero(fornitoreId: number, numero: string, data?: string | null) {
+  let q = supabase.from("ddt_acquisto").select("id, data, creato_il, righe:righe_ddt_acquisto(count)").eq("fornitore_id", fornitoreId).eq("numero_ddt", numero.trim()).is("eliminato_il", null);
+  const anno = /^(\d{4})-/.exec(String(data ?? ""))?.[1];
+  if (anno) q = q.gte("data", `${anno}-01-01`).lte("data", `${anno}-12-31`);
+  const { data: righe } = await q;
+  return ((righe ?? []) as unknown as { id: number; data: string; creato_il: string | null; righe: { count: number }[] }[])
+    .map((d) => ({ id: d.id, data: d.data, creato_il: d.creato_il, vuoto: !(d.righe?.[0]?.count > 0) }));
 }
 
-export async function cercaDoppione(fornitoreId: number, numero: string) {
+export async function cercaDoppione(fornitoreId: number, numero: string, data?: string | null) {
   if (!numero.trim()) return "";
-  const pieni = (await ddtConNumero(fornitoreId, numero)).filter((d) => !d.vuoto);
+  const pieni = (await ddtConNumero(fornitoreId, numero, data)).filter((d) => !d.vuoto);
   return pieni.length ? `Il DDT n. ${numero.trim()} di questo fornitore è già stato caricato (del ${String(pieni[0].data).split("-").reverse().join("/")}).` : "";
 }
 
@@ -151,7 +156,7 @@ export async function leggiPdfDdt(f: Blob, nome: string, avanzamento: (s: string
   if (fid) {
     const { data } = await supabase.from("abbinamenti_fornitore").select("codice, materiale_id").eq("fornitore_id", fid);
     ricordati = new Map((data ?? []).map((a) => [norm(a.codice), a.materiale_id as number]));
-    doppione = await cercaDoppione(fid, d.numeroDdt);
+    doppione = await cercaDoppione(fid, d.numeroDdt, d.data);
   }
   // Tecnici (con gli "altri nomi" se lo script 0027 è stato eseguito)
   const conAltri = await supabase.from("tecnici").select("id, nome, altri_nomi").is("eliminato_il", null);
@@ -169,7 +174,7 @@ export async function salvaDdt({ ddt, fornitore, righe, file, tecnicoId, avanzam
 }): Promise<{ id: number; messaggio: string; nuoviMateriali: Rec[]; materialiUsati: Rec[] }> {
   const cfg = ARCHIVI.ddt_acquisto;
   // Il numero può essere stato appena corretto a mano: ultimo controllo dei doppioni
-  const gia = await cercaDoppione(fornitore.id, ddt.numeroDdt);
+  const gia = await cercaDoppione(fornitore.id, ddt.numeroDdt, ddt.data);
   if (gia) throw new Error(gia);
   const finali = righe.map((r) => ({ ...r }));
   // 1. Nuovi materiali (codice interno progressivo)
@@ -261,7 +266,10 @@ export async function salvaDdt({ ddt, fornitore, righe, file, tecnicoId, avanzam
     return (data?.[0] as { id: number } | undefined) ?? null;
   };
   // Un salvataggio interrotto prima delle righe ha lasciato il DDT vuoto: si completa quello
-  const interrotto = (await ddtConNumero(fornitore.id, ddt.numeroDdt)).find((d) => d.vuoto);
+  // (solo uno con la stessa data, creato nelle ultime 48 ore: mai un DDT vecchio importato senza righe da ReportOne)
+  const recente = Date.now() - 48 * 3600 * 1000;
+  const interrotto = (await ddtConNumero(fornitore.id, ddt.numeroDdt, ddt.data))
+    .find((d) => d.vuoto && d.data === ddt.data && !!d.creato_il && new Date(d.creato_il).getTime() > recente);
   let nuovo: { id: number } | null = null;
   if (interrotto) {
     const { error } = await supabase.from("ddt_acquisto").update(testata).eq("id", interrotto.id);
