@@ -1161,6 +1161,8 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "data", titolo: "Data", excel: "Data", larghezza: 86, tipo: "data" },
       // Giorno e ora in cui il DDT è arrivato nel gestionale (dalla mail/Drive o inserito a mano)
       { chiave: "creato_il", titolo: "Arrivato", excel: "Arrivato il", larghezza: 108,
+        // Ordine per data e ora vere (non per il testo "gg/mm/aa", che metterebbe il 01/12 prima del 30/11)
+        ordina: (r) => String(r.creato_il ?? ""),
         valore: (r) => (r.creato_il ? new Date(String(r.creato_il)).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "") },
       { chiave: "tecnico", titolo: "Tecnico", excel: "Tecnico", larghezza: 120, riferimento: { campo: "tecnico_id", tabella: "tecnici" }, classe: "cella-tecnico" },
       // Materiali del DDT già messi nei rapportini: Tutto / Parziale / No
