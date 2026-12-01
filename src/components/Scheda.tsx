@@ -470,10 +470,22 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     const obbligatorio = cfg.campi.find((c) => c.obbligatorio && vuoto(record[c.chiave]));
     if (obbligatorio) return setStato(`Compilare il campo "${obbligatorio.etichetta}"`);
     setStato("Salvataggio…");
-    const risposta = nuovo
-      ? await supabase.from(cfg.tabella).insert(record).select("id").single()
-      : await supabase.from(cfg.tabella).update(record).eq("id", valori.id).select("id").single();
+    // Colonna nuova non ancora creata su Supabase (script non eseguito): si salva lo stesso senza quel campo
+    // e si avvisa, invece di bloccare il salvataggio
+    const saltati: string[] = [];
+    const salvaTestata = () => nuovo
+      ? supabase.from(cfg.tabella).insert(record).select("id").single()
+      : supabase.from(cfg.tabella).update(record).eq("id", valori.id).select("id").single();
+    let risposta = await salvaTestata();
+    for (let giro = 0; risposta.error && giro < 5; giro++) {
+      const manca = /Could not find the '([^']+)' column/.exec(risposta.error.message)?.[1];
+      if (!manca || !(manca in record)) break;
+      saltati.push(manca);
+      delete record[manca];
+      risposta = await salvaTestata();
+    }
     if (risposta.error) return setStato("Errore: " + risposta.error.message);
+    if (saltati.length) window.setTimeout(() => alert(`Salvato, ma senza: ${saltati.join(", ")}.\nSu Supabase manca la colonna: esegui l'ultimo script SQL che ti ho mandato.`), 50);
     if (cfg.righe) {
       const { tabella, campo, colonne } = cfg.righe;
       const calcolate = colonne.filter((c) => c.calcolata).map((c) => c.chiave);
