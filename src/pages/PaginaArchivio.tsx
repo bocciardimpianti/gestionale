@@ -117,6 +117,47 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
   const [ricerca, setRicerca] = useState("");
   // Colonna in cui cercare ("" = tutte)
   const [colonnaRicerca, setColonnaRicerca] = useState("");
+  // Ricerca dentro i materiali dei documenti (es. quale DDT contiene un raccordo): id del documento → righe trovate
+  const NEI_MATERIALI = "__materiali";
+  const neiMateriali = colonnaRicerca === NEI_MATERIALI && !!cfg.righe;
+  const [trovatiNeiMateriali, setTrovatiNeiMateriali] = useState<Map<number, string[]> | null>(null);
+  const [cercaMateriali, setCercaMateriali] = useState("");
+  useEffect(() => {
+    const testo = ricerca.trim();
+    if (!neiMateriali || testo.length < 2) { setTrovatiNeiMateriali(null); setCercaMateriali(""); return; }
+    let attivo = true;
+    setCercaMateriali("Cerco nei materiali…");
+    const t = window.setTimeout(async () => {
+      const { tabella, campo } = cfg.righe!;
+      const parole = testo.replace(/[%_,()]/g, " ").split(/\s+/).filter(Boolean);
+      const ddt = cfg.sezione === "ddt_acquisto";
+      const cerca = async (conOriginali: boolean) => {
+        const campi = ["descrizione", ...(conOriginali ? ["descrizione_originale"] : [])];
+        const codici = ["codice_barre", ...(conOriginali ? ["codice_originale"] : [])];
+        const sel = `${campo}, descrizione, codice_barre${conOriginali ? ", codice_originale" : ""}`;
+        // Tutte le parole nella descrizione (anche quella scritta dal fornitore), oppure il testo nel codice
+        const perDescrizione = campi.map((c) => parole.reduce((q, w) => q.ilike(c, `%${w}%`), supabase.from(tabella).select(sel).limit(3000)));
+        const perCodice = codici.map((c) => supabase.from(tabella).select(sel).ilike(c, `%${testo.replace(/[%_]/g, "")}%`).limit(3000));
+        return Promise.all([...perDescrizione, ...perCodice]);
+      };
+      let risposte = await cerca(ddt);
+      if (ddt && risposte.some((r) => r.error)) risposte = await cerca(false);
+      if (!attivo) return;
+      const errore = risposte.find((r) => r.error)?.error;
+      if (errore) { setCercaMateriali("Errore: " + errore.message); return; }
+      const mappa = new Map<number, string[]>();
+      for (const r of risposte) for (const x of (r.data ?? []) as unknown as Record<string, unknown>[]) {
+        const id = Number(x[campo]);
+        const voce = [x.codice_originale ?? x.codice_barre, x.descrizione].filter(Boolean).join(" ");
+        const lista = mappa.get(id) ?? [];
+        if (!lista.includes(voce)) lista.push(voce);
+        mappa.set(id, lista);
+      }
+      setTrovatiNeiMateriali(mappa);
+      setCercaMateriali("");
+    }, 400);
+    return () => { attivo = false; window.clearTimeout(t); };
+  }, [ricerca, neiMateriali, cfg.righe, cfg.sezione]);
   const [galleria, setGalleria] = useState(false);
   const [categoriaRapida, setCategoriaRapida] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -249,12 +290,20 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
     () => {
       let r = categoriaRapida ? righeVista.filter((x) => categoriaDiRiga(x) === categoriaRapida) : righeVista;
       if (cfg.pillole && pillola) r = r.filter((x) => String(x[cfg.pillole!.campo] ?? "") === pillola);
+      if (neiMateriali && trovatiNeiMateriali) r = r.filter((x) => trovatiNeiMateriali.has(x.id));
       return r;
     },
-    [righeVista, categoriaRapida, pillola, cfg.pillole], // eslint-disable-line react-hooks/exhaustive-deps
+    [righeVista, categoriaRapida, pillola, cfg.pillole, neiMateriali, trovatiNeiMateriali], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Senza il permesso "Totali" le colonne con totali e importi non compaiono (né nella griglia né nell'esportazione Excel)
-  const colonne = useMemo(() => senzaPrezzi(cfg.colonne, vedePrezzi).filter((c) => !nascoste.includes(c.chiave)), [cfg.colonne, nascoste, vedePrezzi]);
+  const colonne = useMemo(() => {
+    const base = senzaPrezzi(cfg.colonne, vedePrezzi).filter((c) => !nascoste.includes(c.chiave));
+    if (!neiMateriali || !trovatiNeiMateriali) return base;
+    // Colonna in più con i materiali trovati nel documento
+    const trovato = { chiave: "_materiale_trovato", titolo: "Materiale trovato", larghezza: 320, classe: "cella-trovato",
+      valore: (r: Record<string, unknown>) => (trovatiNeiMateriali.get(Number(r.id)) ?? []).join(" · ") };
+    return [base[0], trovato, ...base.slice(1)] as typeof base;
+  }, [cfg.colonne, nascoste, vedePrezzi, neiMateriali, trovatiNeiMateriali]);
   const rigaSel = righeVista.find((r) => r.id === selezionata);
   // Nome leggibile nelle conferme: il cliente o la descrizione invece, per esempio, della data
   const colonnaNome = cfg.colonne.find((c) => /nome|fornitore|cliente|descrizione|impianto/i.test(c.chiave)) ?? cfg.colonne[0];
@@ -536,6 +585,7 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
         <div className="ricerca">
           <select value={colonnaRicerca} onChange={(e) => setColonnaRicerca(e.target.value)} title="Colonna in cui cercare">
             <option value="">Tutte le colonne</option>
+            {cfg.righe && <option value={NEI_MATERIALI}>🔎 Materiali dentro {cfg.sezione === "ddt_acquisto" ? "i DDT" : cfg.sezione === "rapporti" ? "i rapportini" : cfg.sezione === "preventivi" ? "i preventivi" : "i documenti"}</option>}
             {colonne.filter((c) => c.tipo !== "immagine" && c.tipo !== "miniatura" && c.tipo !== "booleano").map((c) => (
               <option key={c.chiave} value={c.chiave}>{c.titolo}</option>
             ))}
@@ -544,7 +594,7 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
             <Search size={16} />
             <input
               type="search"
-              placeholder={colonnaRicerca ? `Cerca in "${colonne.find((c) => c.chiave === colonnaRicerca)?.titolo ?? ""}"…` : "Cerca in tutte le colonne…"}
+              placeholder={neiMateriali ? "Materiale da cercare (descrizione o codice)…" : colonnaRicerca ? `Cerca in "${colonne.find((c) => c.chiave === colonnaRicerca)?.titolo ?? ""}"…` : "Cerca in tutte le colonne…"}
               value={ricerca}
               onChange={(e) => setRicerca(e.target.value)}
             />
@@ -702,6 +752,11 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
       {galleria && cfg.galleria && (
         <Galleria cfg={cfg} righe={visibili} archivio={cfg.sezione} onApri={(r) => setScheda(r)} />
       )}
+      {neiMateriali && ricerca.trim().length >= 2 && (
+        <p className={cercaMateriali.startsWith("Errore") ? "errore" : "piccolo trovati-materiali"}>
+          {cercaMateriali || `"${ricerca.trim()}" trovato in ${righeFiltrate.length} ${cfg.sezione === "ddt_acquisto" ? "DDT" : "documenti"}: i materiali trovati sono nella colonna "Materiale trovato".`}
+        </p>
+      )}
       <div style={{ display: galleria ? "none" : "contents" }}>
       <Griglia
         key={vista.tipo + (vista.tipo === "archivio" ? vista.id : vista.tipo === "rapida" ? vista.indice : "")}
@@ -712,11 +767,11 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
         onApri={(r) => setScheda(r)}
         onVisibili={setVisibili}
         ordineIniziale={rapida?.ordine ?? cfg.ordineIniziale}
-        ricerca={ricerca}
+        ricerca={neiMateriali ? "" : ricerca}
         ricercaFurba={cfg.sezione === "materiali"}
         classeRiga={cfg.classeRiga}
         gruppoRiga={cfg.gruppoRiga}
-        colonnaRicerca={colonnaRicerca}
+        colonnaRicerca={neiMateriali ? "" : colonnaRicerca}
         onSpunta={!nelCestino && puo(cfg.sezione, "modificare") ? spunta : undefined}
         selezionabile={!cfg.colonne.some((c) => c.somma)}
         onSelezionate={setSelezionate}
