@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FileStack, FolderOpen, RefreshCw, Search } from "lucide-react";
 import { leggiTutto, supabase } from "../supabase";
 import { useAuth } from "../auth";
-import { apriProgetto, EVENTO_PROGETTI, iconaCategoria, PREVENTIVI_FORNITORI, smistaProgetti, type ProgettoFile } from "../progettiClienti";
+import { apriProgetto, EVENTO_PROGETTI, iconaCategoria, PREVENTIVI_FORNITORI, senzaDoppioni, smistaProgetti, type ProgettoFile } from "../progettiClienti";
 import { NOMI_CATEGORIE } from "../components/ProgettiCliente";
 import Autocompleta from "../components/Autocompleta";
 import MailProgetto from "../components/MailProgetto";
@@ -40,7 +40,7 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
   const carica = async () => {
     const { data, error } = await supabase.from("progetti_file").select("*, cliente:clienti(nome)").neq("stato", "scartato").order("creato_il", { ascending: false }).limit(2000);
     if (error) return setErrore(/progetti_file/.test(error.message) ? "Esegui su Supabase lo script 0059_progetti_clienti.sql" : error.message);
-    setRighe(((data ?? []) as Riga[]).filter((x) => (x.categoria === PREVENTIVI_FORNITORI.nome) === preventivi));
+    setRighe(senzaDoppioni((data ?? []) as Riga[]).filter((x) => (x.categoria === PREVENTIVI_FORNITORI.nome) === preventivi));
   };
   useEffect(() => {
     setRighe(null);

@@ -13,6 +13,16 @@ export type ProgettoFile = {
   // Mail da cui è arrivato il file (script 0066), salvata dallo script di Gmail
   mail?: MailFile | null;
 };
+/** Lo stesso file arrivato più volte (es. Palagini manda due volte la stessa offerta): se ne tiene uno solo, il più recente */
+export function senzaDoppioni<T extends ProgettoFile>(lista: T[]): T[] {
+  const visti = new Set<string>();
+  return lista.filter((x) => {
+    const k = `${x.nome_file.trim().toLowerCase()}|${x.dimensione ?? ""}`;
+    if (visti.has(k)) return false;
+    visti.add(k);
+    return true;
+  });
+}
 export type MailFile = { da?: string; a?: string; cc?: string; data?: string; oggetto?: string; testo?: string; allegati?: string[] };
 
 export const CATEGORIE_PROGETTO: { nome: string; icona: string; parole: RegExp }[] = [

@@ -3,7 +3,7 @@ import { FileStack, Search, Upload, X } from "lucide-react";
 import { dataIso, dataIt, prossimiCodiciInterni, registra, supabase } from "../supabase";
 import { ARCHIVI } from "../archivi";
 import { categoriaDa } from "../categorie";
-import { PREVENTIVI_FORNITORI, type ProgettoFile } from "../progettiClienti";
+import { PREVENTIVI_FORNITORI, senzaDoppioni, type ProgettoFile } from "../progettiClienti";
 import { leggiPdfDdt, umDa, type Rec } from "../ddtImport";
 
 // Preventivi → "Da fornitore": un'offerta di un fornitore (arrivata per mail, sezione Preventivi fornitori, oppure un PDF
@@ -43,6 +43,16 @@ export default function ImportaPreventivoFornitore({ onChiudi, onPronto }: {
       if (!l.righe.length) throw new Error("Nel PDF non ho trovato righe di materiali: inserisci il preventivo a mano con \"Nuovo\".");
       const fornitore = l.fornitori.find((f) => f.id === l.fornitoreId);
       const rif = [fornitore?.nome ?? "", l.ddt.numeroDdt ? `n. ${l.ddt.numeroDdt}` : "", l.ddt.data ? `del ${dataIt(l.ddt.data)}` : ""].filter(Boolean).join(" ");
+      // La stessa offerta già convertita: si apre il preventivo che c'è invece di crearne un altro uguale
+      const { data: gia } = await supabase.from("preventivi").select("id, numero, data").ilike("note", `Importato dall'offerta ${(rif || nome).replace(/[%_]/g, "")}:%`)
+        .is("eliminato_il", null).order("id", { ascending: false }).limit(1);
+      if (gia?.[0]) {
+        const g = gia[0] as { id: number; numero: string | null; data: string };
+        if (confirm(`Questa offerta è già stata convertita nel preventivo "${g.numero ?? ""}" del ${dataIt(g.data)}.\n\nOK = apri quello già fatto\nAnnulla = creane comunque uno nuovo`)) {
+          onPronto(g.id);
+          return;
+        }
+      }
       // Materiali: collegati se riconosciuti con sicurezza, altrimenti creati nuovi (uno per codice del fornitore)
       const sicuro = (r: (typeof l.righe)[number]) => !!r.materiale && (r.confermata || ["ricordato", "codice", "proposta", "scelto"].includes(r.stato));
       const daCreare = [...new Map(l.righe.filter((r) => !sicuro(r)).map((r) => [(r.pdf.codice || r.pdf.descrizione).trim().toLowerCase(), r])).values()];

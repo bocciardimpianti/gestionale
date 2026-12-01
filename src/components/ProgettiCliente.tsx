@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Upload } from "lucide-react";
 import { registra, supabase } from "../supabase";
-import { apriProgetto, ALTRO, PREVENTIVI_FORNITORI, CATEGORIE_PROGETTO, categoriaDi, EVENTO_PROGETTI, FOTO, iconaCategoria, type ProgettoFile } from "../progettiClienti";
+import { apriProgetto, ALTRO, PREVENTIVI_FORNITORI, CATEGORIE_PROGETTO, categoriaDi, EVENTO_PROGETTI, FOTO, iconaCategoria, senzaDoppioni, type ProgettoFile } from "../progettiClienti";
 import { scritteDaPdf } from "../ddtPdf";
 import MailProgetto from "./MailProgetto";
 
@@ -23,7 +23,7 @@ export default function ProgettiCliente({ clienteId, modificabile, soloPreventiv
     if (!clienteId) return;
     const { data, error } = await supabase.from("progetti_file").select("*").eq("cliente_id", clienteId).neq("stato", "scartato").order("creato_il", { ascending: false });
     if (error) return setErrore(/progetti_file/.test(error.message) ? "Esegui su Supabase lo script 0059_progetti_clienti.sql" : error.message);
-    setFile((data as ProgettoFile[]).filter((x) => (x.categoria === PREVENTIVI_FORNITORI.nome) === soloPreventivi));
+    setFile(senzaDoppioni(data as ProgettoFile[]).filter((x) => (x.categoria === PREVENTIVI_FORNITORI.nome) === soloPreventivi));
   };
   useEffect(() => {
     carica();
