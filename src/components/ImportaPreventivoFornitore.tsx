@@ -55,7 +55,9 @@ export default function ImportaPreventivoFornitore({ onChiudi, onPronto }: {
       }
       // Materiali: collegati se riconosciuti con sicurezza, altrimenti creati nuovi (uno per codice del fornitore)
       const sicuro = (r: (typeof l.righe)[number]) => !!r.materiale && (r.confermata || ["ricordato", "codice", "proposta", "scelto"].includes(r.stato));
-      const daCreare = [...new Map(l.righe.filter((r) => !sicuro(r)).map((r) => [(r.pdf.codice || r.pdf.descrizione).trim().toLowerCase(), r])).values()];
+      // Voci senza codice (es. "Contributo RAEE"): righe libere al prezzo del fornitore, senza materiale e senza ricarico
+      const libera = (r: (typeof l.righe)[number]) => !r.pdf.codice.trim();
+      const daCreare = [...new Map(l.righe.filter((r) => !libera(r) && !sicuro(r)).map((r) => [(r.pdf.codice || r.pdf.descrizione).trim().toLowerCase(), r])).values()];
       const creati = new Map<string, Rec>();
       if (daCreare.length) {
         setStato(`Creazione di ${daCreare.length} materiali nuovi…`);
@@ -83,6 +85,10 @@ export default function ImportaPreventivoFornitore({ onChiudi, onPronto }: {
       }
       const cfg = ARCHIVI.preventivi;
       const righe = l.righe.map((r, i) => {
+        if (libera(r)) return cfg.righe!.ricalcola({
+          ordine: i, materiale_id: null, codice_barre: null, descrizione: r.pdf.descrizione, unita_misura: umDa(r.pdf.um),
+          quantita: r.pdf.quantita || 1, prezzo_base: Math.round(Number(r.pdf.prezzo || 0) * 10000) / 10000, ricarico: 0,
+        });
         const m = sicuro(r) ? r.materiale! : creati.get((r.pdf.codice || r.pdf.descrizione).trim().toLowerCase())!;
         const prezzoBase = Math.round(Number(r.pdf.prezzo || 0) * 10000) / 10000;
         const ricarico = m.ricarico != null ? Number(m.ricarico) : RICARICO_PREDEFINITO;
@@ -97,7 +103,7 @@ export default function ImportaPreventivoFornitore({ onChiudi, onPronto }: {
         data: dataIso(new Date()), stato: "Aperto", sconto: 0, iva: 0,
         numero: offerta?.mail?.oggetto?.split("*")[1]?.trim() || `Da offerta ${rif}`.trim(),
         cliente_id: offerta?.cliente_id ?? null,
-        note: `Importato dall'offerta ${rif || nome}: ${righe.length} righe (${righe.length - daCreare.length} materiali già in magazzino, ${daCreare.length} creati nuovi). Prezzi: acquisto dell'offerta + ricarico.`,
+        note: `Importato dall'offerta ${rif || nome}: ${righe.length} righe (${l.righe.filter((r) => !libera(r) && sicuro(r)).length} materiali già in magazzino, ${daCreare.length} creati nuovi, ${l.righe.filter(libera).length} voci senza codice come RAEE). Prezzi: quelli dell'offerta + ricarico (le voci senza codice senza ricarico).`,
       };
       const { data: prev, error } = await supabase.from("preventivi").insert({ ...testata, ...cfg.calcolaTotali!(testata, righe) }).select("id").single();
       if (error || !prev) throw new Error("Preventivo: " + (error?.message ?? "salvataggio non riuscito"));

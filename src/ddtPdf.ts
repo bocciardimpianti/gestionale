@@ -132,6 +132,18 @@ function palagini(scritte: Scritta[]): DdtPdf {
       out.righe.push(riga);
       continue;
     }
+    // Offerte: voci senza codice con quantità e prezzo (es. "Contributo RAEE"): contano nel totale dell'offerta,
+    // diventano righe libere del preventivo
+    if (tipo === "XC" && primo.x >= 170 && primo.x < 400 && destra.length >= 3 && destra.every((e) => eNumeroIt(e.s.trim()))) {
+      let descrizione = el.filter((e) => e.x < 400).map((e) => e.s.trim()).join(" ").replace(/\s+/g, " ").trim();
+      let um = "";
+      const m = descrizione.match(/^(.*?)\s*\b([A-Z]{1,4})$/);
+      if (m) { descrizione = m[1]; um = m[2]; }
+      const v = destra.map((e) => numeroIt(e.s.trim()));
+      codiciVisti++;
+      out.righe.push({ codice: "", codiceProduttore: "", descrizione, um, quantita: v[0], prezzo: v[1], importo: v.length >= 4 ? v[2] : null, iva: v[v.length - 1] });
+      continue;
+    }
     // Riferimenti (ordine, offerta) e chi ha ritirato: nelle note del DDT
     if (/^(Rif\.|RITIRA)/i.test(testo)) { note.push(testo); continue; }
     // Seconda riga della descrizione
