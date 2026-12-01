@@ -2624,3 +2624,10 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .finestra-scheda .linguette { background: #e9f1f2; }
 .finestra-scheda .voce-piede, .finestra-scheda .gruppo-piede { background: #fff; }
 .dia-scartati { color: #b3541e; font-weight: 600; }
+
+/* Righe dei documenti: caselle per eliminare più materiali insieme */
+.tabella-righe .spunta-righe { text-align: center; padding: 0; }
+.tabella-righe .spunta-righe input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.tabella-righe tr.spuntata td { background: #fde8e6; }
+.barra-righe .elimina-spuntate { background: #c0392b; color: #fff; border-color: #c0392b; white-space: nowrap; width: auto; padding: 0 12px; flex: none; }
+@media (pointer: coarse) { .tabella-righe .spunta-righe input { width: 22px; height: 22px; } }

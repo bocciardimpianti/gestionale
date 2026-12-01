@@ -96,6 +96,18 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     return () => { window.removeEventListener("resize", adattaTabella); window.clearTimeout(t); };
   }, [adattaTabella]);
   const [rigaSel, setRigaSel] = useState<number | null>(null);
+  // Righe spuntate per eliminarne più insieme (si azzerano quando le righe cambiano numero o ordine)
+  const [spuntate, setSpuntate] = useState<Set<number>>(() => new Set());
+  useEffect(() => { setSpuntate(new Set()); }, [righe.length]);
+  const eliminaRighe = () => {
+    const via = spuntate.size ? spuntate : rigaSel !== null ? new Set([rigaSel]) : null;
+    if (!via?.size) return;
+    if (via.size > 1 && !confirm(`Eliminare i ${via.size} materiali selezionati?`)) return;
+    segna();
+    setRighe((rr) => rr.filter((_, j) => !via.has(j)));
+    setRigaSel(null);
+    setSpuntate(new Set());
+  };
   const [codice, setCodice] = useState("");
   const [cercaMateriale, setCercaMateriale] = useState(false);
   const [consigliati, setConsigliati] = useState(false);
@@ -357,6 +369,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
 
   const spostaRiga = (verso: number) => {
     if (rigaSel === null) return;
+    setSpuntate(new Set());
     const j = rigaSel + verso;
     if (j < 0 || j >= righe.length) return;
     segna();
@@ -876,11 +889,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         {modificabile && !telefono && (
           <div className="barra-righe">
             <button type="button" title="Aggiungi materiali (o riga libera)" onClick={() => setCercaMateriale(true)}><CirclePlus size={30} strokeWidth={1.4} /></button>
-            <button type="button" title="Elimina riga" disabled={rigaSel === null} onClick={() => {
-              segna();
-              setRighe((rr) => rr.filter((_, j) => j !== rigaSel));
-              setRigaSel(null);
-            }}><CircleMinus size={30} strokeWidth={1.4} /></button>
+            <button type="button" title={spuntate.size ? `Elimina i ${spuntate.size} materiali selezionati` : "Elimina riga (per eliminarne più insieme spunta le caselle a sinistra)"}
+              disabled={rigaSel === null && !spuntate.size} onClick={eliminaRighe}><CircleMinus size={30} strokeWidth={1.4} /></button>
+            {spuntate.size > 0 && <button type="button" className="btn rosso elimina-spuntate" onClick={eliminaRighe}>Elimina {spuntate.size === 1 ? "1 selezionato" : `${spuntate.size} selezionati`}</button>}
             <button type="button" title="Sposta giù" onClick={() => spostaRiga(1)}><ArrowDown size={22} strokeWidth={2} className="cerchiata" /></button>
             <button type="button" title="Sposta su" onClick={() => spostaRiga(-1)}><ArrowUp size={22} strokeWidth={2} className="cerchiata" /></button>
             <button type="button" title="Aggiungi una riga libera da compilare a mano" onClick={() => aggiungiRiga()}><PencilLine size={22} strokeWidth={2} className="cerchiata" /></button>
@@ -893,13 +904,17 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         {!telefono && <div className="tabella-righe" ref={tabellaRighe}>
           <table>
             <thead>
-              <tr><th style={{ width: 16 }} />{divisione?.diviso && <th className="cella-fattura" title="Fatturare o preventivo non approvato">Fatt.</th>}<th className="foto-cella" aria-label="Foto" />{rc.colonne.map((c) => <th key={c.chiave} className={c.classe} style={{ width: c.larghezza }}>{c.titolo}</th>)}{cfg.sezione === "ddt_acquisto" && <th className="cella-cambia">Materiale</th>}</tr>
+              <tr><th style={{ width: modificabile ? 26 : 16 }} className="spunta-righe">{modificabile && righe.length > 0 && <input type="checkbox" title="Seleziona tutti i materiali" aria-label="Seleziona tutti"
+                checked={spuntate.size === righe.length} onChange={(e) => setSpuntate(e.target.checked ? new Set(righe.map((_, j) => j)) : new Set())} />}</th>{divisione?.diviso && <th className="cella-fattura" title="Fatturare o preventivo non approvato">Fatt.</th>}<th className="foto-cella" aria-label="Foto" />{rc.colonne.map((c) => <th key={c.chiave} className={c.classe} style={{ width: c.larghezza }}>{c.titolo}</th>)}{cfg.sezione === "ddt_acquisto" && <th className="cella-cambia">Materiale</th>}</tr>
             </thead>
             <tbody>
               {righe.map((r, i) => (
-                <tr key={i} className={`${i === rigaSel ? "attiva" : ""}${r.non_approvato ? " non-approvata" : ""}${r.modificata_il ? " riga-modificata" : ""}`} onClick={() => setRigaSel(i)}
+                <tr key={i} className={`${i === rigaSel ? "attiva" : ""}${spuntate.has(i) ? " spuntata" : ""}${r.non_approvato ? " non-approvata" : ""}${r.modificata_il ? " riga-modificata" : ""}`} onClick={() => setRigaSel(i)}
                   title={r.modificata_il ? `Materiale cambiato a mano il ${new Date(String(r.modificata_il)).toLocaleDateString("it-IT")}. ${String(r.modifica ?? "")}${r.codice_originale ? ` · codice fornitore ${String(r.codice_originale)}` : ""}` : undefined}>
-                  <td className="indicatore-riga">{i === rigaSel ? "▸" : ""}</td>
+                  <td className="indicatore-riga spunta-righe">{modificabile
+                    ? <input type="checkbox" aria-label="Seleziona questo materiale" checked={spuntate.has(i)} onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setSpuntate((s0) => { const n = new Set(s0); if (e.target.checked) n.add(i); else n.delete(i); return n; })} />
+                    : i === rigaSel ? "▸" : ""}</td>
                   {divisione?.diviso && <td className="cella-fattura">
                     <button type="button" disabled={!modificabile || !admin} className={r.non_approvato ? "prev" : "fattura"}
                       title={r.non_approvato ? "Preventivo non approvato (tocca per fatturarlo)" : "Da fatturare (tocca per metterlo nei preventivi non approvati)"}
