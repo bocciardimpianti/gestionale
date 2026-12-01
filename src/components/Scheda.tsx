@@ -572,6 +572,8 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
 
     await registra(`${cfg.sezione}_${nuovo ? "creato" : "modificato"}`, { id: risposta.data.id, nome: dati[cfg.colonne[0].chiave] ?? testoRif[cfg.campi.find((c) => c.tipo === "riferimento")?.chiave ?? ""] ?? null });
     modificata.current = false;
+    // Se la scheda resta aperta (es. preventivi) si vede che il salvataggio è andato a buon fine
+    setStato(`Salvato alle ${new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })} ✓`);
     onSalvato(risposta.data.id);
     // Azione chiesta prima del salvataggio (es. "Impagina preventivo" con modifiche non salvate)
     const dopo = dopoSalva.current;

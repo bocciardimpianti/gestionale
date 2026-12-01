@@ -759,6 +759,20 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
               supabase.rpc("completa_richiesta", { p_richiesta: scheda._richiesta_id, p_rapporto: id })
                 .then(({ error }) => setMessaggio(error ? "Rapportino salvato, ma la richiesta non è stata chiusa: " + error.message : "Rapportino salvato: la richiesta di intervento è stata completata"));
             }
+            // Preventivi: la scheda resta aperta dopo "Salva" (uno nuovo si riapre come salvato, per i salvataggi successivi)
+            if (cfg.restaApertaDopoSalva) {
+              setSelezionata(id);
+              carica();
+              if (scheda?.id === undefined) {
+                supabase.from(cfg.tabella).select(cfg.select ?? "*").eq("id", id).single().then(({ data }) => {
+                  if (!data) return setScheda(null);
+                  const r = { ...(data as unknown as Record<string, unknown>) };
+                  for (const [k, v] of Object.entries(r)) if (v && typeof v === "object" && !Array.isArray(v) && "nome" in v) r[k] = (v as { nome: unknown }).nome;
+                  setScheda(r as Riga);
+                });
+              }
+              return;
+            }
             // Nelle viste rapide (es. materiali senza foto) si passa subito all'articolo successivo
             const i = visibili.findIndex((r) => r.id === id);
             const successivo = rapida && i >= 0 ? visibili[i + 1] : undefined;

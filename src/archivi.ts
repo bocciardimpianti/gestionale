@@ -121,6 +121,8 @@ export interface Archivio {
   }[];
   // Ordinamento iniziale della griglia
   ordineIniziale?: { chiave: string; su: boolean };
+  // "Salva" salva e lascia la scheda aperta (es. preventivi, su cui si lavora a lungo)
+  restaApertaDopoSalva?: boolean;
   // Classe CSS di una riga dell'elenco (es. colore tenue in base al giorno della settimana)
   classeRiga?: (r: Record<string, unknown>) => string | null;
   // Elenco diviso con un titolo per gruppo (es. un titolo per ogni giorno) quando è ordinato per "chiave"
@@ -1018,6 +1020,7 @@ export const ARCHIVI: Record<string, Archivio> = {
     select: "*, cliente:clienti(nome)",
     chiaveImport: ["data", "numero", "cliente"],
     ordineIniziale: { chiave: "data", su: false },
+    restaApertaDopoSalva: true,
     calcolaTotali: totaliPreventivo,
     stampa: stampaPreventivo,
     azioniScheda: [{
