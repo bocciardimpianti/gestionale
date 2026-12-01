@@ -88,6 +88,22 @@ export default function DdtInArrivo({ onFinito, puoImportare, onCorreggi }: {
     if (error || !data) return setStato("PDF non trovato: " + (error?.message ?? ""));
     setAperto({ x, file: new File([data], x.nome_file, { type: "application/pdf" }) });
   };
+  // Guarda il PDF in una nuova scheda del browser
+  const vediPdf = async (x: InArrivo) => {
+    const finestra = window.open("", "_blank");
+    const { data, error } = await supabase.storage.from("ddt_acquisto").download(x.percorso);
+    if (error || !data) { finestra?.close(); return setStato("PDF non trovato: " + (error?.message ?? "")); }
+    const url = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
+    if (finestra) finestra.location.href = url; else window.open(url, "_blank");
+  };
+  // Doppione: apre il DDT con lo stesso numero già caricato
+  const apriGiaCaricato = async (x: InArrivo) => {
+    const numero = /DDT n\. (.+?) di questo fornitore/.exec(x.messaggio ?? "")?.[1]?.trim();
+    if (!numero) return;
+    const { data } = await supabase.from("ddt_acquisto").select("*, fornitore:fornitori(nome)").eq("numero_ddt", numero).is("eliminato_il", null).order("id", { ascending: false }).limit(1);
+    if (data?.[0]) onCorreggi(data[0] as Record<string, unknown>);
+    else setStato(`Il DDT n. ${numero} non si trova più: premi Riprova per importarlo.`);
+  };
   const cambiaStato = async (x: InArrivo, stato: string, messaggio: string | null, ddt_id: number | null = null) => {
     await supabase.from("ddt_in_arrivo").update({ stato, messaggio, ddt_id, aggiornato_il: new Date().toISOString() }).eq("id", x.id);
     await carica();
@@ -127,7 +143,12 @@ export default function DdtInArrivo({ onFinito, puoImportare, onCorreggi }: {
               <button type="button" className="btn blu piccolo-btn" onClick={() => apri(x)}>Controlla</button>
               <button type="button" className="btn grigio piccolo-btn" onClick={() => confirm(`Scartare "${x.nome_file}"? Non verrà importato.`) && cambiaStato(x, "scartato", "Scartato a mano")}>Scarta</button>
             </>}
-            {puoImportare && x.stato === "scartato" && <button type="button" className="btn grigio piccolo-btn" onClick={() => cambiaStato(x, "da_importare", RIPROVA_A_MANO)}>Riprova</button>}
+            {x.stato === "scartato" && <>
+              <button type="button" className="btn grigio piccolo-btn" onClick={() => vediPdf(x)}>Vedi PDF</button>
+              {/già stato caricato/.test(x.messaggio ?? "") && <button type="button" className="btn grigio piccolo-btn" onClick={() => apriGiaCaricato(x)}>Apri quello già caricato</button>}
+              {puoImportare && <button type="button" className="btn blu piccolo-btn" title="Apre il DDT per controllarlo e importarlo a mano" onClick={() => apri(x)}>Importa a mano</button>}
+              {puoImportare && <button type="button" className="btn grigio piccolo-btn" onClick={() => cambiaStato(x, "da_importare", RIPROVA_A_MANO)}>Riprova</button>}
+            </>}
           </div>
         );
       })}
