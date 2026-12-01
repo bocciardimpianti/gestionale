@@ -676,6 +676,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       return (
         <div key={c.chiave} style={{ gridColumn: `${aCapo ? "1 / " : ""}span ${(c.larghezza ?? 2) * 2}` }}>
           <CampoImmagine archivio={cfg.sezione} cerca={c.cercaFoto?.(dati)} cercaSito={c.cercaFotoSito?.(dati) ?? undefined} etichetta={c.etichetta} valore={dati[c.chiave]} firma={c.tipo === "firma"} modificabile={modificabile} fotoVeloce={fotoVeloce}
+            onElimina={cfg.sezione === "materiali" && !!valori.id && !nelCestino && puo(cfg.sezione, "eliminare") ? onElimina : undefined}
             onCambia={(v) => { if (fotoVeloce && v instanceof Blob) salvaDopoFoto.current = true; cambia(c.chiave, v); }} />
         </div>
       );

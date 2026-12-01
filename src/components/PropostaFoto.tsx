@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Search, Sparkles } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Search, Sparkles, Trash2 } from "lucide-react";
 import { cercaProgressiva, dominio, ricercheMateriale, scaricaFoto, type DatiFoto, type Risultato } from "../fotoMateriali/ricerca";
 import { ricercheFoto } from "../testoFoto";
 
@@ -12,13 +12,15 @@ const nomeSito = (x: string) => ({ "lelettrica.it": "L'Elettrica", "cllat.it": "
 let proponiAncheAlSuccessivo = false;
 export const proponiSubito = () => proponiAncheAlSuccessivo;
 
-export default function PropostaFoto({ testo, sito, onScelta, onChiudi, fotoVeloce }: {
+export default function PropostaFoto({ testo, sito, onScelta, onChiudi, fotoVeloce, onElimina }: {
   testo: string;
   // Sito del fornitore dove cercare per primo (le sue foto vengono prima delle altre)
   sito?: DatiFoto;
   onScelta: (b: Blob) => void;
   onChiudi: () => void;
   fotoVeloce?: boolean;
+  // Materiale che non si usa: lo sposta nel cestino (chiede conferma)
+  onElimina?: () => void;
 }) {
   const [ricerca, setRicerca] = useState(testo);
   const [risultati, setRisultati] = useState<Risultato[] | null>(null);
@@ -119,6 +121,7 @@ export default function PropostaFoto({ testo, sito, onScelta, onChiudi, fotoVelo
           {errore && <p className="errore">{errore}</p>}
         </div>
         <div className="finestra-piede">
+          {onElimina && <button type="button" className="btn rosso elimina-materiale" title="Materiale che non usi: va nel Cestino (si può ripristinare)" onClick={onElimina}><Trash2 size={15} /> Elimina materiale</button>}
           {fotoVeloce && <label className="piccolo riga-continua"><input type="checkbox" checked={continua} onChange={(e) => setContinua(e.target.checked)} /> Proponi subito anche per il materiale successivo</label>}
           <span style={{ flex: 1 }} />
           <button type="button" className="btn grigio" disabled={!attuale || indice >= validi.length - 1} onClick={() => setIndice(indice + 1)}>Un'altra <ChevronRight size={15} /></button>

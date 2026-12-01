@@ -352,7 +352,9 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
     if (await aggiorna(r.id, { eliminato_il: new Date().toISOString() }, "eliminato", nomeDi(r))) {
       setSelezionata(null);
       setScheda(null);
+      return true;
     }
+    return false;
   };
 
   const ripristina = async (r: Riga) => {
@@ -842,7 +844,12 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
             setSelezionata(successivo?.id ?? id);
             carica();
           }}
-          onElimina={() => spostaNelCestino(scheda as Riga)}
+          onElimina={async () => {
+            // Viste rapide (es. materiali senza foto): dopo l'eliminazione si passa al materiale successivo
+            const i = visibili.findIndex((r) => r.id === scheda.id);
+            const successivo = rapida && i >= 0 ? visibili[i + 1] : undefined;
+            if (await spostaNelCestino(scheda as Riga) && successivo) { setScheda(successivo); setSelezionata(successivo.id); }
+          }}
           onSposta={(a) => spostaInArchivio(scheda as Riga, a)}
           onRipristina={async () => { await ripristina(scheda as Riga); setScheda(null); }}
         />

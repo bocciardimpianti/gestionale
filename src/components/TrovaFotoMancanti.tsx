@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, ImageOff, Loader2, X } from "lucide-react";
 import { registra, supabase } from "../supabase";
+import { useAuth } from "../auth";
 import { ARCHIVI } from "../archivi";
 import { cercaProgressiva, ricercheMateriale, scaricaFoto, type Risultato } from "../fotoMateriali/ricerca";
 
@@ -9,7 +10,7 @@ import { cercaProgressiva, ricercheMateriale, scaricaFoto, type Risultato } from
 // nel materiale; "Salta" lo lascia senza foto. Si va avanti a gruppi di 15.
 
 type Mat = Record<string, unknown> & { id: number; descrizione: string };
-type Stato = { foto: Risultato[] | null; fatto?: "salvata" | "saltato"; scelta?: string; errore?: string; salvo?: boolean };
+type Stato = { foto: Risultato[] | null; fatto?: "salvata" | "saltato" | "eliminato"; scelta?: string; errore?: string; salvo?: boolean };
 const PER_GRUPPO = 15;
 // Servizi e voci generiche: non hanno una foto da cercare
 const SENZA_FOTO = /^(ore |foro |manutenzione|imprevist|perdit|material[ei] vari|ferramenta|diritto|trasferta|manodopera)/i;
@@ -21,6 +22,17 @@ export default function TrovaFotoMancanti({ onChiudi, onFinito }: { onChiudi: ()
   const [salvate, setSalvate] = useState(0);
   const [errore, setErrore] = useState("");
   const chiuso = useRef(false);
+  const { puo } = useAuth();
+  // Materiale che non si usa: nel Cestino (si può ripristinare da Materiali → Azioni → Cestino)
+  const elimina = async (m: Mat) => {
+    if (!confirm(`Eliminare "${m.descrizione}"?\n\nVa nel Cestino, da dove si può ripristinare.`)) return;
+    const { error } = await supabase.from("materiali").update({ eliminato_il: new Date().toISOString() }).eq("id", m.id);
+    if (error) return setStati((s) => ({ ...s, [m.id]: { ...s[m.id], foto: s[m.id]?.foto ?? [], errore: error.message } }));
+    setStati((s) => ({ ...s, [m.id]: { ...s[m.id], foto: s[m.id]?.foto ?? [], fatto: "eliminato" } }));
+    await registra("materiali_eliminato", { id: m.id, nome: m.descrizione });
+    setEliminati((n) => n + 1);
+  };
+  const [eliminati, setEliminati] = useState(0);
 
   useEffect(() => {
     chiuso.current = false;
@@ -74,7 +86,8 @@ export default function TrovaFotoMancanti({ onChiudi, onFinito }: { onChiudi: ()
   };
   const chiudi = async () => {
     chiuso.current = true;
-    if (salvate) { await registra("foto_materiali_trovate", { quante: salvate }); onFinito(); }
+    if (salvate) await registra("foto_materiali_trovate", { quante: salvate });
+    if (salvate || eliminati) onFinito();
     onChiudi();
   };
 
@@ -100,6 +113,8 @@ export default function TrovaFotoMancanti({ onChiudi, onFinito }: { onChiudi: ()
                     <span className="piccolo">{[m.codice_interno, m.nome_articolo, m.fornitore1].filter(Boolean).join(" · ")}</span></span>
                   {st?.fatto === "salvata" && <span className="tf-ok"><Check size={15} /> Foto salvata</span>}
                   {st?.fatto === "saltato" && <span className="piccolo">Saltato</span>}
+                  {st?.fatto === "eliminato" && <span className="piccolo">Eliminato (nel Cestino)</span>}
+                  {!st?.fatto && puo("materiali", "eliminare") && <button type="button" className="btn rosso piccolo-btn" title="Materiale che non usi: va nel Cestino" onClick={() => elimina(m)}>Elimina</button>}
                   {!st?.fatto && <button type="button" className="btn grigio piccolo-btn" onClick={() => setStati((s) => ({ ...s, [m.id]: { ...s[m.id], foto: s[m.id]?.foto ?? [], fatto: "saltato" } }))}>Salta</button>}
                 </div>
                 {!st?.fatto && (

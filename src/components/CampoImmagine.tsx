@@ -135,7 +135,7 @@ export function useUrlImmagine(valore: unknown, archivio: string) {
 }
 
 // Riquadro immagine come nella linguetta Dettaglio: Foto (apri/elimina) o Firma (disegna)
-export default function CampoImmagine({ etichetta, valore, firma, modificabile, onCambia, archivio, cerca, cercaSito, fotoVeloce }: {
+export default function CampoImmagine({ etichetta, valore, firma, modificabile, onCambia, archivio, cerca, cercaSito, fotoVeloce, onElimina }: {
   etichetta: string;
   // Testo per la ricerca dell'immagine su Google Immagini (es. codice fornitore + descrizione)
   cerca?: string;
@@ -148,6 +148,8 @@ export default function CampoImmagine({ etichetta, valore, firma, modificabile, 
   onCambia: (v: Blob | null) => void;
   // Vista "Senza foto": la proposta automatica può aprirsi da sola a ogni materiale
   fotoVeloce?: boolean;
+  // "Elimina materiale" nella finestra della foto proposta (materiale che non si usa)
+  onElimina?: () => void;
 }) {
   const url = useUrlImmagine(valore, archivio);
   const anteprima = useAnteprima(url);
@@ -235,6 +237,7 @@ export default function CampoImmagine({ etichetta, valore, firma, modificabile, 
         if (f) onCambia(await riduci(f));
       }} />
       {proposta && cerca && <PropostaFoto testo={cerca} sito={cercaSito} fotoVeloce={fotoVeloce} onChiudi={() => setProposta(false)}
+        onElimina={onElimina ? () => { setProposta(false); onElimina(); } : undefined}
         onScelta={(b) => { setProposta(false); setAvviso(""); onCambia(b); }} />}
       {!firma && anteprima.finestra}
       {disegna && <PadFirma onChiudi={() => setDisegna(false)} onConferma={(b) => { onCambia(b); setDisegna(false); }} />}
