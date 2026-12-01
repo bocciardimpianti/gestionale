@@ -2468,6 +2468,12 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .griglia-dati .cella-miniatura .miniatura { height: 25px; width: 47px; }
 .tabella-righe .foto-cella { width: 52px; }
 .tabella-righe .foto-riga, .tabella-righe .foto-riga .miniatura, .foto-riga, .foto-riga .miniatura { width: 42px; height: 42px; }
+/* PC: righe dei documenti più basse (foto 30) e tabella dei materiali più alta, per vedere più materiali insieme */
+@media (pointer: fine) {
+  .tabella-righe { max-height: max(320px, calc(94vh - 400px)); }
+  .tabella-righe .foto-cella { width: 38px; }
+  .tabella-righe .foto-riga, .tabella-righe .foto-riga .miniatura { width: 30px; height: 30px; }
+}
 .cerca-materiale .cella-miniatura { width: 66px; }
 .cerca-materiale .cella-miniatura .miniatura { width: 60px; height: 44px; }
 @media (pointer: coarse) and (min-width: 700px) {
