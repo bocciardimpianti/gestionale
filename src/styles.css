@@ -2631,3 +2631,8 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .tabella-righe tr.spuntata td { background: #fde8e6; }
 .barra-righe .elimina-spuntate { background: #c0392b; color: #fff; border-color: #c0392b; white-space: nowrap; width: auto; padding: 0 12px; flex: none; }
 @media (pointer: coarse) { .tabella-righe .spunta-righe input { width: 22px; height: 22px; } }
+
+/* Preventivi: casella del ricarico sui materiali, accanto alla manodopera */
+.manodopera-preventivo .mp-ricarico { display: inline-flex; flex-direction: row !important; align-items: center; gap: 6px; margin-left: 14px; padding: 4px 10px; border-radius: 16px; background: #e4f3ea; color: #1f6b3d; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.manodopera-preventivo .mp-ricarico input { width: 17px; height: 17px; margin: 0; }
+.manodopera-preventivo .mp-ricarico.escluso { background: #fde8e6; color: #a5322a; }

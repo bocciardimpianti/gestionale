@@ -141,8 +141,10 @@ export interface Archivio {
       conTecnici?: boolean; classe?: string }[];
     // Colonne da leggere per le righe (predefinito "*"); se manca un campo calcolato si legge "*"
     select?: string;
-    // "chiave" è il campo appena modificato (assente per una riga nuova)
-    ricalcola: (riga: Record<string, unknown>, chiave?: string) => Record<string, unknown>;
+    // "chiave" è il campo appena modificato (assente per una riga nuova); "testata" i dati del documento
+    ricalcola: (riga: Record<string, unknown>, chiave?: string, testata?: Record<string, unknown>) => Record<string, unknown>;
+    // Campi della testata che cambiano il calcolo delle righe (es. "senza_ricarico"): cambiandoli si ricalcolano tutte
+    dipendeDa?: string[];
     // Riga creata da un materiale di magazzino (codice a barre o ricerca)
     daMateriale?: (m: Record<string, unknown>) => Record<string, unknown>;
   };
@@ -1064,6 +1066,8 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "ore_lavoro", etichetta: "Ore di lavoro", tipo: "numero", larghezza: 1, mostraSe: () => false },
       { chiave: "numero_tecnici", etichetta: "Numero tecnici", tipo: "numero", larghezza: 1, mostraSe: () => false },
       { chiave: "tariffa_oraria", etichetta: "Tariffa oraria", tipo: "euro", larghezza: 1, mostraSe: () => false },
+      // Ricarico sui materiali escluso (script 0070): casella accanto alla manodopera
+      { chiave: "senza_ricarico", etichetta: "Senza ricarico", tipo: "booleano", larghezza: 1, mostraSe: () => false },
     ],
     righe: {
       tabella: "righe_preventivo",
@@ -1078,13 +1082,17 @@ export const ARCHIVI: Record<string, Archivio> = {
         { chiave: "ricarico", titolo: "Ricarico %", larghezza: 55, tipo: "numero" },
         { chiave: "totale", titolo: "Totale", larghezza: 80, tipo: "euro", solaLettura: true },
       ],
-      // Il prezzo si ricalcola solo cambiando prezzo base o ricarico: i prezzi corretti a mano restano
-      ricalcola: (r, chiave) => {
+      // Il prezzo si ricalcola solo cambiando prezzo base o ricarico: i prezzi corretti a mano restano.
+      // "Senza ricarico" (casella sotto i materiali): prezzo = prezzo base; il ricarico di ogni riga resta salvato
+      // e torna a valere togliendo la spunta.
+      ricalcola: (r, chiave, testata) => {
+        const ricarico = testata?.senza_ricarico ? 0 : n(r.ricarico);
         const prezzo = !chiave || chiave === "prezzo_base" || chiave === "ricarico" || r.prezzo == null
-          ? Math.round(n(r.prezzo_base) * (1 + n(r.ricarico) / 100) * 10000) / 10000
+          ? Math.round(n(r.prezzo_base) * (1 + ricarico / 100) * 10000) / 10000
           : n(r.prezzo);
         return { ...r, prezzo, totale: Math.round(n(r.quantita) * prezzo * 100) / 100 };
       },
+      dipendeDa: ["senza_ricarico"],
       daMateriale: (m) => ({
         materiale_id: m.id, codice_barre: m.codice_barre ?? null, descrizione: m.descrizione ?? null,
         unita_misura: m.unita_misura ?? null, prezzo_base: m.prezzo_base ?? 0, ricarico: m.ricarico ?? 0,

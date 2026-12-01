@@ -213,7 +213,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         return cfg.righe!.ricalcola({ ...r, descrizione: valore, descrizione_originale: r.descrizione_originale ?? r.descrizione ?? null,
           modifica: r.modifica ?? `Descrizione cambiata (prima: ${String(r.descrizione ?? "")})`, modificata_il: new Date().toISOString() }, chiave);
       }
-      return cfg.righe!.ricalcola({ ...r, [chiave]: valore }, chiave);
+      return cfg.righe!.ricalcola({ ...r, [chiave]: valore }, chiave, dati);
     }));
   };
   // Sul telefono la riga appena aggiunta viene portata in vista
@@ -235,9 +235,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     const gia = righe.findIndex(stesso);
     setRighe((rr) => {
       const i = rr.findIndex(stesso);
-      if (i < 0) return [...rr, cfg.righe!.ricalcola({ quantita: 1, ...extra })];
+      if (i < 0) return [...rr, cfg.righe!.ricalcola({ quantita: 1, ...extra }, undefined, dati)];
       const somma = Math.round((Number(rr[i].quantita ?? 0) + Number(extra.quantita ?? 1)) * 1000) / 1000;
-      return rr.map((r, j) => (j === i ? cfg.righe!.ricalcola({ ...r, quantita: somma }, "quantita") : r));
+      return rr.map((r, j) => (j === i ? cfg.righe!.ricalcola({ ...r, quantita: somma }, "quantita", dati) : r));
     });
     if (gia >= 0) {
       setStato(`${String(extra.descrizione ?? "Materiale")} era già presente: quantità aggiornata`);
@@ -398,6 +398,11 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       const nuovi = { ...d, [chiave]: valore };
       return { ...nuovi, ...(cfg.quandoCambia?.(nuovi, chiave) ?? {}) };
     });
+    // Campo che cambia il calcolo delle righe (es. "Senza ricarico"): si ricalcolano tutte
+    if (cfg.righe?.dipendeDa?.includes(chiave)) {
+      const testata = { ...dati, [chiave]: valore };
+      setRighe((rr) => rr.map((r) => cfg.righe!.ricalcola(r, undefined, testata)));
+    }
   };
 
   const cambiaRiferimento = (c: Campo, testo: string) => {
@@ -984,6 +989,10 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
               {campoNum("tariffa_oraria", "Tariffa oraria €", "0.01")}
               <span className="mp-per">=</span>
               <span className="mp-totale">{euro(totali.manodopera ?? 0) || "0,00 €"}</span>
+              <label className={`mp-ricarico${dati.senza_ricarico ? " escluso" : ""}`} title="Togli la spunta per mettere i materiali a prezzo base (senza ricarico). Rimettendola il ricarico di ogni materiale torna come prima.">
+                <input type="checkbox" checked={!dati.senza_ricarico} disabled={!modificabile} onChange={(e) => cambia("senza_ricarico", !e.target.checked)} />
+                {dati.senza_ricarico ? "Ricarico escluso" : "Ricarico sui materiali"}
+              </label>
             </div>
           );
         })()}
