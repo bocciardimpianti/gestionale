@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useRef, useEffect, useLayoutEffect, useState, type FormEvent } from "react";
 import { Camera, Image as ImageIcon, MapPin, PackagePlus, Truck, MessageCircle, Sparkles, ArrowDown, ArrowUp, Barcode, Mail, PencilLine, CircleMinus, CirclePlus, CreditCard, Maximize2, Minimize2, Minus, Phone, X, Split, FileClock, Receipt } from "lucide-react";
 import { euro } from "./Griglia";
 import { dataIso, dataIt, leggiTutto, registra, supabase, vuoto } from "../supabase";
@@ -74,6 +74,27 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
   const [elenchiRif, setElenchiRif] = useState<Record<string, { id: number; nome: string }[]>>({});
   // Un nuovo record può arrivare con righe già compilate (es. DDT letto da PDF da correggere a mano)
   const [righe, setRighe] = useState<Record<string, unknown>[]>(() => (Array.isArray(valori._righe) ? valori._righe as Record<string, unknown>[] : []));
+  // Tabella dei materiali: si allunga fino a riempire lo spazio libero della scheda (si vedono più righe insieme)
+  const tabellaRighe = useRef<HTMLDivElement>(null);
+  const adattaTabella = useCallback(() => {
+    const el = tabellaRighe.current;
+    const pannello = el?.closest(".pannello-linguetta") as HTMLElement | null;
+    const ultimo = pannello?.lastElementChild as HTMLElement | null;
+    if (!el || !pannello || !ultimo) return;
+    el.style.maxHeight = "";
+    const st = getComputedStyle(pannello);
+    const massimo = parseFloat(st.maxHeight);
+    const disponibile = Math.max(pannello.clientHeight, Number.isFinite(massimo) ? massimo : 0);
+    const occupato = ultimo.getBoundingClientRect().bottom - pannello.getBoundingClientRect().top + pannello.scrollTop + parseFloat(st.paddingBottom || "0");
+    const libero = disponibile - occupato - 4;
+    if (libero > 20 && el.scrollHeight > el.clientHeight) el.style.maxHeight = `${Math.min(el.scrollHeight + 2, el.offsetHeight + libero)}px`;
+  }, []);
+  useLayoutEffect(() => { adattaTabella(); }, [adattaTabella, righe.length, linguetta]);
+  useEffect(() => {
+    window.addEventListener("resize", adattaTabella);
+    const t = window.setTimeout(adattaTabella, 300);
+    return () => { window.removeEventListener("resize", adattaTabella); window.clearTimeout(t); };
+  }, [adattaTabella]);
   const [rigaSel, setRigaSel] = useState<number | null>(null);
   const [codice, setCodice] = useState("");
   const [cercaMateriale, setCercaMateriale] = useState(false);
@@ -869,7 +890,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
             {cfg.sezione === "rapporti" && admin && <button type="button" className="btn arancio dividi" title="Scegli cosa fatturare e cosa resta nei preventivi non approvati" onClick={() => setDividi(true)}><Split size={16} /> Dividi rapportino</button>}
           </div>
         )}
-        {!telefono && <div className="tabella-righe">
+        {!telefono && <div className="tabella-righe" ref={tabellaRighe}>
           <table>
             <thead>
               <tr><th style={{ width: 16 }} />{divisione?.diviso && <th className="cella-fattura" title="Fatturare o preventivo non approvato">Fatt.</th>}<th className="foto-cella" aria-label="Foto" />{rc.colonne.map((c) => <th key={c.chiave} className={c.classe} style={{ width: c.larghezza }}>{c.titolo}</th>)}{cfg.sezione === "ddt_acquisto" && <th className="cella-cambia">Materiale</th>}</tr>

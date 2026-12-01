@@ -2473,8 +2473,9 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 @media (pointer: coarse) and (min-width: 700px) {
   .griglia-dati table.foto-grandi tbody td { height: 35px; }
   .griglia-dati .cella-miniatura .miniatura { height: 33px; width: 61px; }
-  .tabella-righe .foto-cella { width: 64px; }
-  .tabella-righe .foto-riga, .tabella-righe .foto-riga .miniatura, .foto-riga, .foto-riga .miniatura { width: 55px; height: 55px; }
+  /* Righe dei documenti: foto un po' più piccola che negli elenchi, per vedere più materiali insieme */
+  .tabella-righe .foto-cella { width: 52px; }
+  .tabella-righe .foto-riga, .tabella-righe .foto-riga .miniatura, .foto-riga, .foto-riga .miniatura { width: 44px; height: 44px; }
   .cerca-materiale .cella-miniatura { width: 84px; }
   .cerca-materiale .cella-miniatura .miniatura { width: 78px; height: 57px; }
 }
