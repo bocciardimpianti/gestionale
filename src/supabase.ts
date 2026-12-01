@@ -87,10 +87,18 @@ export function senzaCollegamentoMancante(select: string, errore: { message?: st
 
 export async function leggiTutto(tabella: string, select = "*", soloAttivi = false) {
   const tutte: (Record<string, unknown> & { id: number })[] = [];
-  for (let da = 0; ; da += 1000) {
+  // Pagine da 1000; se il database impiega troppo (es. DDT con la colonna calcolata "Nei rapportini") si riprova a pagine più piccole
+  let pagina = 1000;
+  for (let da = 0; ; da += pagina) {
     let q = supabase.from(tabella).select(select);
     if (soloAttivi) q = q.is("eliminato_il", null);
-    const { data, error } = await q.order("id").range(da, da + 999);
+    let { data, error } = await q.order("id").range(da, da + pagina - 1);
+    while (error && /statement timeout|57014/i.test(`${error.message} ${error.code}`) && pagina > 50) {
+      pagina = Math.max(50, Math.floor(pagina / 4));
+      let r = supabase.from(tabella).select(select);
+      if (soloAttivi) r = r.is("eliminato_il", null);
+      ({ data, error } = await r.order("id").range(da, da + pagina - 1));
+    }
     if (error) {
       const ridotto = da === 0 ? senzaCollegamentoMancante(select, error) : null;
       if (ridotto) {
@@ -105,7 +113,7 @@ export async function leggiTutto(tabella: string, select = "*", soloAttivi = fal
       }
       tutte.push(r as Record<string, unknown> & { id: number });
     }
-    if (!data || data.length < 1000) return tutte;
+    if (!data || data.length < pagina) return tutte;
   }
 }
 
