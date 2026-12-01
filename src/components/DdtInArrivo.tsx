@@ -95,13 +95,17 @@ export default function DdtInArrivo({ onFinito, puoImportare, onCorreggi }: {
 
   if (!righe) return null;
   const aperti = righe.filter((x) => x.stato !== "importato" && x.stato !== "scartato");
+  // Scartati da soli negli ultimi 3 giorni (doppioni, PDF che non sembrano DDT): si dicono subito, non restano nascosti
+  const dal = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+  const scartatiRecenti = righe.filter((x) => x.stato === "scartato" && String(x.creato_il ?? "") >= dal).length;
   const visibili = tutti ? righe : aperti;
   return (
     <div className="ddt-in-arrivo">
       <div className="dia-testa">
         <CloudDownload size={18} />
         <b>DDT in arrivo da Drive</b>
-        <span className="piccolo">{aperti.length ? `${aperti.length} da sistemare` : "tutto importato"} · {righe.filter((x) => x.stato === "importato").length} importati negli ultimi 7 giorni</span>
+        <span className="piccolo">{aperti.length ? `${aperti.length} da sistemare` : "tutto importato"} · {righe.filter((x) => x.stato === "importato").length} importati negli ultimi 7 giorni
+          {scartatiRecenti > 0 && <> · <button type="button" className="link dia-scartati" onClick={() => setTutti(true)}>{scartatiRecenti === 1 ? "1 scartato" : `${scartatiRecenti} scartati`} negli ultimi 3 giorni: vedi perché</button></>}</span>
         <span style={{ flex: 1 }} />
         {righe.length > aperti.length && <button type="button" className="link" onClick={() => setTutti(!tutti)}>{tutti ? "Solo da sistemare" : "Mostra tutti"}</button>}
         {puoImportare && <span className="dia-pulsanti">

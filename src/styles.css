@@ -2616,3 +2616,4 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .finestra-scheda .pannello-linguetta { background: #e9f1f2 !important; }
 .finestra-scheda .linguette { background: #e9f1f2; }
 .finestra-scheda .voce-piede, .finestra-scheda .gruppo-piede { background: #fff; }
+.dia-scartati { color: #b3541e; font-weight: 600; }
