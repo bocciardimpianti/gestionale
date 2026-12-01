@@ -19,6 +19,7 @@ import { importaDdtInArrivo } from "./ddtAutomatici";
 import { smistaProgetti } from "./progettiClienti";
 import { EVENTO_BOZZA, leggiBozza } from "./bozzaPreventivo";
 import { useIndietroChiude } from "./telefono";
+import NuovaVersione from "./components/NuovaVersione";
 
 // Icone delle voci di menu, come nel programma originale
 export const ICONE: Record<string, LucideIcon> = {
@@ -231,6 +232,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="app">
+      <NuovaVersione />
       <header className="barra-alta">
         <button className="apri-menu" title="Menu" onClick={() => setMenuAperto(!menuAperto)}>
           {menuAperto ? <X size={24} /> : <Menu size={24} />}

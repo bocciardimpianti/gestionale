@@ -142,6 +142,27 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
     carica();
   }, [carica]);
 
+  // Elenco sempre aggiornato su tutti i dispositivi: appena un record cambia (tempo reale di Supabase, script 0071),
+  // quando l'app torna in primo piano e comunque ogni minuto (se il tempo reale non è attivo)
+  useEffect(() => {
+    let timer = 0;
+    const aggiorna = (tutto = false) => { window.clearTimeout(timer); timer = window.setTimeout(() => carica(tutto), 700); };
+    const canale = supabase.channel(`elenco-${cfg.tabella}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: cfg.tabella }, (p) => aggiorna(p.eventType === "DELETE"))
+      .subscribe();
+    const visibile = () => { if (document.visibilityState === "visible") aggiorna(); };
+    document.addEventListener("visibilitychange", visibile);
+    window.addEventListener("online", visibile);
+    const ogni = window.setInterval(visibile, 60_000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(ogni);
+      document.removeEventListener("visibilitychange", visibile);
+      window.removeEventListener("online", visibile);
+      supabase.removeChannel(canale);
+    };
+  }, [carica, cfg.tabella]);
+
   // Indirizzo con "?apri=ID" (es. toccando una notifica): si apre la scheda di quel record
   useEffect(() => {
     const apriDaIndirizzo = () => {

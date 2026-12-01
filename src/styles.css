@@ -2636,3 +2636,7 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .manodopera-preventivo .mp-ricarico { display: inline-flex; flex-direction: row !important; align-items: center; gap: 6px; margin-left: 14px; padding: 4px 10px; border-radius: 16px; background: #e4f3ea; color: #1f6b3d; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .manodopera-preventivo .mp-ricarico input { width: 17px; height: 17px; margin: 0; }
 .manodopera-preventivo .mp-ricarico.escluso { background: #fde8e6; color: #a5322a; }
+
+/* Avviso: versione nuova del gestionale pubblicata */
+.nuova-versione { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); z-index: 9999; display: flex; align-items: center; gap: 10px; background: #123b45; color: #fff; padding: 9px 14px; border-radius: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-size: 14px; max-width: calc(100vw - 32px); flex-wrap: wrap; }
+.nuova-versione .link { color: #cfe9ee; }
