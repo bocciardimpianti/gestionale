@@ -679,9 +679,13 @@ export const ARCHIVI: Record<string, Archivio> = {
         ({ data: tecnico } = await supabase.from("tecnici").select("id, nome").ilike("nome", "amministrazione").limit(1).maybeSingle());
       }
       const ora = oraAttuale();
+      // Tariffa proposta: "Normale" (o "Standard", altrimenti la prima dell'elenco) con i suoi importi; si può cambiare
+      const { data: tariffe } = await supabase.from("tariffe").select("nome, diritto_chiamata, tariffa_fissa, tariffa_oraria, tariffa_km").order("ordine");
+      const t = (tariffe ?? []).find((x) => /^normal/i.test(String(x.nome))) ?? (tariffe ?? []).find((x) => /standard/i.test(String(x.nome))) ?? tariffe?.[0];
       return {
         data: dataIso(new Date()), ora_inizio: ora, ora_fine: ora, ore_pausa: 0, totale_ore: 0,
         tecnico_id: tecnico?.id ?? null, tecnico: tecnico?.nome ?? "",
+        ...(t ? { tariffa: t.nome, diritto_chiamata: t.diritto_chiamata, tariffa_fissa: t.tariffa_fissa, tariffa_oraria: t.tariffa_oraria, tariffa_km: t.tariffa_km } : {}),
       };
     },
     colonne: [
