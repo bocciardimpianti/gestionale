@@ -44,6 +44,14 @@ const esitoDi = (v: Voce): Esito => {
   if (v.messo.q > v.prev.q + 1e-9) return "di_piu";
   return "completo";
 };
+// Prezzo unitario (importo ÷ quantità) di una parte della voce
+const unitario = (x: { q: number; importo: number } | null | undefined) => (x && x.q ? x.importo / x.q : 0);
+// Quanto due prezzi si somigliano: "uguale" (entro l'1%), "simile" (entro il 15%), altrimenti niente
+const somiglianza = (a: number, b: number) => {
+  if (!a || !b) return "";
+  const d = Math.abs(a - b) / Math.max(a, b);
+  return d <= 0.01 ? "uguale" : d <= 0.15 ? "simile" : "";
+};
 const ETICHETTE: Record<Esito, string> = {
   completo: "Installato", parziale: "In parte", di_piu: "Messo di più", non_installato: "Non installato", non_preventivato: "Non preventivato",
 };
@@ -339,28 +347,36 @@ export default function ConfrontaPreventivi() {
             <div className="finestra-titolo">{abbina.verso === "prev" ? "Materiale messo nei rapportini" : "Materiale del preventivo"}<button type="button" className="chiudi" onClick={() => setAbbina(null)}><X size={20} /></button></div>
             <div className="finestra-corpo">
               {abbina.verso === "prev" ? <>
-                <p className="piccolo">Nel preventivo: <b>{abbina.voce.descrizione}</b> ({qta(abbina.voce.prev?.q ?? 0)} {abbina.voce.um}). Scegli il materiale che è stato messo per questo (stesso articolo con un altro nome, o simile):</p>
+                <p className="piccolo">Nel preventivo: <b>{abbina.voce.descrizione}</b> ({qta(abbina.voce.prev?.q ?? 0)} {abbina.voce.um} a <b>{euro(unitario(abbina.voce.prev))}</b> l'uno). Scegli il materiale che è stato messo per questo: quelli con il prezzo più vicino sono in cima.</p>
                 {/* Solo i materiali messi non ancora assegnati a una voce del preventivo */}
                 {voci.filter((w) => w.messo && !w.prev && w.chiave !== abbina.voce.chiave && !usati.has(w.chiave))
-                  .sort((x, y) => x.descrizione.localeCompare(y.descrizione))
-                  .map((w) => (
-                    <button key={w.chiave} type="button" className="cp-voce" onClick={() => abbinaA(abbina.voce.chiave, w.chiave)}>
-                      <span className="cp-voce-testi"><b>{w.descrizione}</b><span className="piccolo">{qta(w.messo!.q)} {w.um} · {w.prev ? "anche nel preventivo" : "non preventivato"}</span></span>
-                      <ChevronRight size={18} />
-                    </button>
-                  ))}
+                  .sort((x, y) => Math.abs(unitario(x.messo) - unitario(abbina.voce.prev)) - Math.abs(unitario(y.messo) - unitario(abbina.voce.prev)))
+                  .map((w) => {
+                    const sim = somiglianza(unitario(w.messo), unitario(abbina.voce.prev));
+                    return (
+                      <button key={w.chiave} type="button" className="cp-voce" onClick={() => abbinaA(abbina.voce.chiave, w.chiave)}>
+                        <span className="cp-voce-testi"><b>{w.descrizione}</b><span className="piccolo">{qta(w.messo!.q)} {w.um} messi · non preventivato</span></span>
+                        <span className="cp-prezzo">{euro(unitario(w.messo))}{sim && <span className={`cp-sim ${sim}`}>prezzo {sim}</span>}</span>
+                        <ChevronRight size={18} />
+                      </button>
+                    );
+                  })}
                 {!voci.some((w) => w.messo && !w.prev && w.chiave !== abbina.voce.chiave && !usati.has(w.chiave)) && <p className="vuoto-linguetta">Nessun materiale messo da assegnare: quelli non preventivati sono già tutti abbinati.</p>}
               </> : <>
-                <p className="piccolo">Messo nei rapportini: <b>{abbina.voce.descrizione}</b> ({qta(abbina.voce.messo?.q ?? 0)} {abbina.voce.um}). Scegli a quale materiale del preventivo corrisponde:</p>
+                <p className="piccolo">Messo nei rapportini: <b>{abbina.voce.descrizione}</b> ({qta(abbina.voce.messo?.q ?? 0)} {abbina.voce.um} a <b>{euro(unitario(abbina.voce.messo))}</b> l'uno). Scegli a quale materiale del preventivo corrisponde: quelli con il prezzo più vicino sono in cima.</p>
                 {/* Solo le voci del preventivo non ancora installate del tutto */}
                 {voci.filter((w) => w.prev && w.chiave !== abbina.voce.chiave && (esitoDi(w) === "non_installato" || esitoDi(w) === "parziale"))
-                  .sort((x, y) => Number(esitoDi(x) === "parziale") - Number(esitoDi(y) === "parziale") || x.descrizione.localeCompare(y.descrizione))
-                  .map((w) => (
-                    <button key={w.chiave} type="button" className="cp-voce" onClick={() => abbinaA(w.chiave, abbina.voce.chiave)}>
-                      <span className="cp-voce-testi"><b>{w.descrizione}</b><span className="piccolo">{qta(w.prev!.q)} {w.um} nel preventivo · {ETICHETTE[esitoDi(w)].toLowerCase()}</span></span>
-                      <ChevronRight size={18} />
-                    </button>
-                  ))}
+                  .sort((x, y) => Math.abs(unitario(x.prev) - unitario(abbina.voce.messo)) - Math.abs(unitario(y.prev) - unitario(abbina.voce.messo)))
+                  .map((w) => {
+                    const sim = somiglianza(unitario(w.prev), unitario(abbina.voce.messo));
+                    return (
+                      <button key={w.chiave} type="button" className="cp-voce" onClick={() => abbinaA(w.chiave, abbina.voce.chiave)}>
+                        <span className="cp-voce-testi"><b>{w.descrizione}</b><span className="piccolo">{qta(w.prev!.q)} {w.um} nel preventivo · {ETICHETTE[esitoDi(w)].toLowerCase()}</span></span>
+                        <span className="cp-prezzo">{euro(unitario(w.prev))}{sim && <span className={`cp-sim ${sim}`}>prezzo {sim}</span>}</span>
+                        <ChevronRight size={18} />
+                      </button>
+                    );
+                  })}
                 {!voci.some((w) => w.prev && w.chiave !== abbina.voce.chiave && (esitoDi(w) === "non_installato" || esitoDi(w) === "parziale")) && <p className="vuoto-linguetta">Tutti i materiali del preventivo risultano già installati.</p>}
               </>}
             </div>

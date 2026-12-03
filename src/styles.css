@@ -2730,3 +2730,7 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .cp-conferma { position: sticky; bottom: 8px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: 760px; background: #123b45; color: #fff; border-radius: 10px; padding: 10px 14px; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
 .cp-conferma .link { color: #cfe9ee; }
 .cp-conferma span:first-child { flex: 1; font-weight: 600; }
+.cp-prezzo { display: flex; flex-direction: column; align-items: flex-end; font-weight: 700; white-space: nowrap; }
+.cp-sim { font-size: 10px; font-weight: 700; border-radius: 8px; padding: 0 6px; margin-top: 2px; }
+.cp-sim.uguale { background: #e3f4e8; color: #1f7a3c; }
+.cp-sim.simile { background: #fff3cd; color: #8a6100; }
