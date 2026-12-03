@@ -2734,3 +2734,12 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .cp-sim { font-size: 10px; font-weight: 700; border-radius: 8px; padding: 0 6px; margin-top: 2px; }
 .cp-sim.uguale { background: #e3f4e8; color: #1f7a3c; }
 .cp-sim.simile { background: #fff3cd; color: #8a6100; }
+.cp-guadagno { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 10px; overflow: hidden; }
+.cp-g-voce { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-left: 1px solid #eef0f2; }
+.cp-g-voce:first-child { border-left: 0; }
+.cp-g-voce b { font-size: 18px; }
+.cp-g-voce.verde { background: #eaf7ee; }
+.cp-g-voce.verde b { color: #1f7a3c; }
+.cp-g-voce.rosso { background: #fdeceb; }
+.cp-g-voce.rosso b { color: #b0302a; }
+@media (max-width: 760px) { .cp-guadagno { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

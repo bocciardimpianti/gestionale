@@ -55,6 +55,9 @@ const somiglianza = (a: number, b: number) => {
 // Righe di manodopera / ore di lavoro: non sono materiali, contano nelle ore
 const MANODOPERA = /manodopera|ore\s+(di\s+)?lavoro|^ore\b|mano\s+d['’]?opera/i;
 const eManodopera = (r: { descrizione: string | null }) => MANODOPERA.test(String(r.descrizione ?? ""));
+// Voci di guadagno del preventivo (materiale vario, perdite di tempo, imprevisti…): non si installano, sono margine
+const GUADAGNO = /material[ei]\s+var|^var[ie]\b|perdit[ae]\s+(di\s+)?tempo|imprevist|spese\s+general|margine|^minuteri/i;
+const eGuadagno = (r: { descrizione: string | null }) => GUADAGNO.test(String(r.descrizione ?? "").trim());
 const ETICHETTE: Record<Esito, string> = {
   completo: "Installato", parziale: "In parte", di_piu: "Messo di più", non_installato: "Non installato", non_preventivato: "Non preventivato",
 };
@@ -157,7 +160,7 @@ export default function ConfrontaPreventivi() {
     if (!dati) return [];
     const m = new Map<string, Voce>();
     for (const r of dati.righePrev) {
-      if (eManodopera(r)) continue;
+      if (eManodopera(r) || eGuadagno(r)) continue;
       const k = chiaveDi(r);
       const v = m.get(k) ?? { chiave: k, descrizione: String(r.descrizione ?? ""), um: String(r.unita_misura ?? ""), prev: null, messo: null };
       v.prev = { q: (v.prev?.q ?? 0) + n(r.quantita), importo: (v.prev?.importo ?? 0) + n(r.totale) };
@@ -213,6 +216,16 @@ export default function ConfrontaPreventivi() {
   const importoPrevMat = voci.reduce((t, v) => t + (v.prev?.importo ?? 0), 0);
   const importoMessoMat = voci.reduce((t, v) => t + (v.messo?.importo ?? 0), 0);
   const importoRapporti = (dati?.rapporti ?? []).reduce((t, r) => t + n(r.imponibile), 0);
+  // Guadagno: voci di guadagno del preventivo e quanto è costato davvero il lavoro (materiali messi + ore lavorate)
+  const vociGuadagno = (dati?.righePrev ?? []).filter(eGuadagno);
+  const importoGuadagno = vociGuadagno.reduce((t, r) => t + n(r.totale), 0);
+  const tariffa = (confronto ?? []).map((p) => n(p.tariffa_oraria)).find((x) => x > 0) ?? 0;
+  const manodoperaRighePrev = (dati?.righePrev ?? []).filter(eManodopera).reduce((t, r) => t + n(r.totale), 0);
+  const manodoperaPrev = (confronto ?? []).reduce((t, p) => t + n(p.ore_lavoro) * (p.numero_tecnici == null ? 1 : n(p.numero_tecnici)) * n(p.tariffa_oraria), 0) + manodoperaRighePrev;
+  const totalePrev = scelto ? n(scelto.totale ?? scelto.imponibile) : 0;
+  const costoOre = oreLavorate * tariffa;
+  const realmente = importoMessoMat + costoOre;
+  const margine = totalePrev - realmente;
   const numeroDi = new Map((dati?.rapporti ?? []).map((r) => [r.id, r]));
   const apri = async (sezione: string, id: number) => {
     const cfg = ARCHIVI[sezione];
@@ -291,6 +304,17 @@ export default function ConfrontaPreventivi() {
                 <div className="cp-tile"><span className="piccolo">Importi materiali</span>
                   <b>{euro(importoMessoMat)} <small>messi</small></b>
                   <span className="piccolo">su {euro(importoPrevMat)} preventivati · rapportini in tutto {euro(importoRapporti)}</span></div>
+              </div>
+
+              <div className="cp-guadagno">
+                <div className="cp-g-voce"><span className="piccolo">Preventivato</span><b>{euro(totalePrev)}</b>
+                  <span className="piccolo">materiali {euro(importoPrevMat)} · manodopera {euro(manodoperaPrev)}{importoGuadagno ? ` · voci di guadagno ${euro(importoGuadagno)}` : ""}</span></div>
+                <div className="cp-g-voce"><span className="piccolo">Voci di guadagno</span><b>{euro(importoGuadagno)}</b>
+                  <span className="piccolo">{vociGuadagno.length ? vociGuadagno.map((r) => r.descrizione).join(" · ") : "nessuna (materiale vario, perdite di tempo…)"}</span></div>
+                <div className="cp-g-voce"><span className="piccolo">Realmente arrivato</span><b>{euro(realmente)}</b>
+                  <span className="piccolo">materiali messi {euro(importoMessoMat)} + {qta(oreLavorate)} h × {euro(tariffa)} = {euro(costoOre)}</span></div>
+                <div className={`cp-g-voce ${margine >= 0 ? "verde" : "rosso"}`}><span className="piccolo">Guadagno reale</span><b>{euro(margine)}</b>
+                  <span className="piccolo">{totalePrev ? `${Math.round((margine / totalePrev) * 1000) / 10}% del preventivo` : ""}{importoGuadagno ? ` · previsto ${euro(importoGuadagno)} di voci di guadagno` : ""}</span></div>
               </div>
 
               {voci.some((v) => v.chiave.startsWith("d")) && (
