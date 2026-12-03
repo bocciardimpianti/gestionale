@@ -330,15 +330,24 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
   // (così negli altri rapportini compaiono come "Già inserito")
   const prelieviDdt = useRef<{ riga_ddt_id: number; quantita: number }[]>([]);
   // Materiali scelti da un DDT di acquisto: con il materiale di magazzino (prezzi attuali) o come riga libera
+  const RICARICO_STANDARD = 35;
   const aggiungiDaDdt = async (scelti: MaterialeDaDdt[]) => {
     const ids = [...new Set(scelti.map((x) => x.riga.materiale_id).filter((v): v is number => !!v))];
     const { data, error } = ids.length ? await supabase.from("materiali").select("*").in("id", ids) : { data: [], error: null };
     if (error) throw new Error("Materiali non leggibili: " + error.message);
     const perId = new Map((data ?? []).map((m) => [Number(m.id), m as Record<string, unknown>]));
+    // Righe del DDT senza materiale di magazzino: il prezzo è il costo scritto nel DDT (meno lo sconto) + ricarico standard
+    const libere = scelti.filter((x) => !x.riga.materiale_id || !perId.has(x.riga.materiale_id)).map((x) => x.riga.id);
+    const costi = new Map<number, number>();
+    if (libere.length) {
+      const { data: rc } = await supabase.from("righe_ddt_acquisto").select("id, costo, sconto").in("id", libere);
+      for (const x of rc ?? []) costi.set(Number(x.id), Math.round(Number(x.costo ?? 0) * (1 - Number(x.sconto ?? 0) / 100) * 10000) / 10000);
+    }
     for (const { riga, quantita } of scelti) {
       const m = riga.materiale_id ? perId.get(riga.materiale_id) : undefined;
       aggiungiRiga(m ? { ...rigaDaMateriale(m), quantita }
-        : { descrizione: riga.descrizione, unita_misura: riga.unita_misura, codice_barre: riga.codice_barre, quantita });
+        : { descrizione: riga.descrizione, unita_misura: riga.unita_misura, codice_barre: riga.codice_barre, quantita,
+            prezzo: costi.get(riga.id) ?? 0, ricarico: RICARICO_STANDARD });
       prelieviDdt.current.push({ riga_ddt_id: riga.id, quantita });
     }
     setStato(`Aggiunti ${scelti.length} ${scelti.length === 1 ? "materiale" : "materiali"} dal DDT`);
