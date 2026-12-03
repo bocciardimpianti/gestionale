@@ -340,24 +340,28 @@ export default function ConfrontaPreventivi() {
             <div className="finestra-corpo">
               {abbina.verso === "prev" ? <>
                 <p className="piccolo">Nel preventivo: <b>{abbina.voce.descrizione}</b> ({qta(abbina.voce.prev?.q ?? 0)} {abbina.voce.um}). Scegli il materiale che è stato messo per questo (stesso articolo con un altro nome, o simile):</p>
-                {voci.filter((w) => w.messo && w.chiave !== abbina.voce.chiave && !usati.has(w.chiave))
-                  .sort((x, y) => Number(!!x.prev) - Number(!!y.prev) || x.descrizione.localeCompare(y.descrizione))
+                {/* Solo i materiali messi non ancora assegnati a una voce del preventivo */}
+                {voci.filter((w) => w.messo && !w.prev && w.chiave !== abbina.voce.chiave && !usati.has(w.chiave))
+                  .sort((x, y) => x.descrizione.localeCompare(y.descrizione))
                   .map((w) => (
                     <button key={w.chiave} type="button" className="cp-voce" onClick={() => abbinaA(abbina.voce.chiave, w.chiave)}>
                       <span className="cp-voce-testi"><b>{w.descrizione}</b><span className="piccolo">{qta(w.messo!.q)} {w.um} · {w.prev ? "anche nel preventivo" : "non preventivato"}</span></span>
                       <ChevronRight size={18} />
                     </button>
                   ))}
+                {!voci.some((w) => w.messo && !w.prev && w.chiave !== abbina.voce.chiave && !usati.has(w.chiave)) && <p className="vuoto-linguetta">Nessun materiale messo da assegnare: quelli non preventivati sono già tutti abbinati.</p>}
               </> : <>
                 <p className="piccolo">Messo nei rapportini: <b>{abbina.voce.descrizione}</b> ({qta(abbina.voce.messo?.q ?? 0)} {abbina.voce.um}). Scegli a quale materiale del preventivo corrisponde:</p>
-                {voci.filter((w) => w.prev && w.chiave !== abbina.voce.chiave)
-                  .sort((x, y) => Number(esitoDi(x) === "completo") - Number(esitoDi(y) === "completo") || x.descrizione.localeCompare(y.descrizione))
+                {/* Solo le voci del preventivo non ancora installate del tutto */}
+                {voci.filter((w) => w.prev && w.chiave !== abbina.voce.chiave && (esitoDi(w) === "non_installato" || esitoDi(w) === "parziale"))
+                  .sort((x, y) => Number(esitoDi(x) === "parziale") - Number(esitoDi(y) === "parziale") || x.descrizione.localeCompare(y.descrizione))
                   .map((w) => (
                     <button key={w.chiave} type="button" className="cp-voce" onClick={() => abbinaA(w.chiave, abbina.voce.chiave)}>
                       <span className="cp-voce-testi"><b>{w.descrizione}</b><span className="piccolo">{qta(w.prev!.q)} {w.um} nel preventivo · {ETICHETTE[esitoDi(w)].toLowerCase()}</span></span>
                       <ChevronRight size={18} />
                     </button>
                   ))}
+                {!voci.some((w) => w.prev && w.chiave !== abbina.voce.chiave && (esitoDi(w) === "non_installato" || esitoDi(w) === "parziale")) && <p className="vuoto-linguetta">Tutti i materiali del preventivo risultano già installati.</p>}
               </>}
             </div>
           </div>
