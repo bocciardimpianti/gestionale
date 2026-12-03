@@ -52,6 +52,9 @@ const somiglianza = (a: number, b: number) => {
   const d = Math.abs(a - b) / Math.max(a, b);
   return d <= 0.01 ? "uguale" : d <= 0.15 ? "simile" : "";
 };
+// Righe di manodopera / ore di lavoro: non sono materiali, contano nelle ore
+const MANODOPERA = /manodopera|ore\s+(di\s+)?lavoro|^ore\b|mano\s+d['’]?opera/i;
+const eManodopera = (r: { descrizione: string | null }) => MANODOPERA.test(String(r.descrizione ?? ""));
 const ETICHETTE: Record<Esito, string> = {
   completo: "Installato", parziale: "In parte", di_piu: "Messo di più", non_installato: "Non installato", non_preventivato: "Non preventivato",
 };
@@ -154,6 +157,7 @@ export default function ConfrontaPreventivi() {
     if (!dati) return [];
     const m = new Map<string, Voce>();
     for (const r of dati.righePrev) {
+      if (eManodopera(r)) continue;
       const k = chiaveDi(r);
       const v = m.get(k) ?? { chiave: k, descrizione: String(r.descrizione ?? ""), um: String(r.unita_misura ?? ""), prev: null, messo: null };
       v.prev = { q: (v.prev?.q ?? 0) + n(r.quantita), importo: (v.prev?.importo ?? 0) + n(r.totale) };
@@ -161,7 +165,7 @@ export default function ConfrontaPreventivi() {
     }
     for (const r of dati.righeRapp) {
       // Ore, diritto di chiamata e simili non sono materiali
-      if (!r.materiale_id && /^(ore |diritto|trasferta|manodopera)/i.test(String(r.descrizione ?? ""))) continue;
+      if (eManodopera(r) || (!r.materiale_id && /^(diritto|trasferta)/i.test(String(r.descrizione ?? "")))) continue;
       const k = chiaveDi(r);
       const v = m.get(k) ?? { chiave: k, descrizione: String(r.descrizione ?? ""), um: String(r.unita_misura ?? ""), prev: null, messo: null };
       const messo = v.messo ?? { q: 0, importo: 0, rapportini: new Set<number>() };
@@ -196,10 +200,16 @@ export default function ConfrontaPreventivi() {
 
   if (profilo?.ruolo !== "admin" && !puo("confronta_preventivi", "vedere")) return <p className="errore">Sezione riservata ai titolari e all'amministrazione.</p>;
 
-  const orePrev = scelto ? n(scelto.ore_lavoro) * (scelto.numero_tecnici == null ? 1 : n(scelto.numero_tecnici)) : 0;
-  const oreLavorate = (dati?.rapporti ?? []).reduce((t, r) => t + n(r.totale_ore), 0);
+  // Ore preventivate: riquadro Manodopera (ore × tecnici) + righe "Manodopera" del preventivo
+  const oreRighePrev = (dati?.righePrev ?? []).filter(eManodopera).reduce((t, r) => t + n(r.quantita), 0);
+  const orePrev = (scelto ? n(scelto.ore_lavoro) * (scelto.numero_tecnici == null ? 1 : n(scelto.numero_tecnici)) : 0) + oreRighePrev;
+  // Ore lavorate: per ogni rapportino le ore dell'intervento, o le righe "Manodopera" se sono di più (es. rapportini importati)
+  const oreRighe = new Map<number, number>();
+  for (const r of dati?.righeRapp ?? []) if (eManodopera(r)) oreRighe.set(r.rapporto_id, (oreRighe.get(r.rapporto_id) ?? 0) + n(r.quantita));
+  const oreDi = (r: Rapp) => Math.max(n(r.totale_ore), oreRighe.get(r.id) ?? 0);
+  const oreLavorate = (dati?.rapporti ?? []).reduce((t, r) => t + oreDi(r), 0);
   const perTecnico = new Map<string, number>();
-  for (const r of dati?.rapporti ?? []) perTecnico.set(r.tecnico?.nome ?? "—", (perTecnico.get(r.tecnico?.nome ?? "—") ?? 0) + n(r.totale_ore));
+  for (const r of dati?.rapporti ?? []) perTecnico.set(r.tecnico?.nome ?? "—", (perTecnico.get(r.tecnico?.nome ?? "—") ?? 0) + oreDi(r));
   const importoPrevMat = voci.reduce((t, v) => t + (v.prev?.importo ?? 0), 0);
   const importoMessoMat = voci.reduce((t, v) => t + (v.messo?.importo ?? 0), 0);
   const importoRapporti = (dati?.rapporti ?? []).reduce((t, r) => t + n(r.imponibile), 0);
@@ -264,7 +274,7 @@ export default function ConfrontaPreventivi() {
                 {!dati.rapporti.length && <span className="piccolo">nessuno. Nei rapportini scegli questo preventivo in "Rif. Preventivo".</span>}
                 {dati.rapporti.map((r) => (
                   <button key={r.id} type="button" className="cp-chip" title={r.attivita ?? ""} onClick={() => apri("rapporti", r.id)}>
-                    n. {r.numero ?? "?"} · {dataIt(r.data)} · {r.tecnico?.nome ?? "—"} · {qta(n(r.totale_ore))} h
+                    n. {r.numero ?? "?"} · {dataIt(r.data)} · {r.tecnico?.nome ?? "—"} · {qta(oreDi(r))} h
                   </button>
                 ))}
               </div>
