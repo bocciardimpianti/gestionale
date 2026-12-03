@@ -23,6 +23,8 @@ export interface Campo {
   mostraSe?: (dati: Record<string, unknown>) => boolean;
   // Campo evidenziato (classe CSS) finché va ancora compilato, es. il cliente del rapportino
   evidenzia?: (dati: Record<string, unknown>) => string | null;
+  // Toccando il campo si apre l'elenco dei preventivi del cliente (es. "Rif. Preventivo" del rapportino)
+  scegliPreventivo?: boolean;
   /** Sul telefono il campo va mostrato sotto le righe dei materiali */
   sottoMaterialiSuTelefono?: boolean;
   // Microfono nel campo per dettare il testo (si aggiunge a quello già scritto)
@@ -739,7 +741,7 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "marca", etichetta: "Marca", larghezza: 2, sottoMaterialiSuTelefono: true },
       { chiave: "modello", etichetta: "Modello", larghezza: 1, sottoMaterialiSuTelefono: true },
       { chiave: "matricola", etichetta: "Matricola", larghezza: 1, sottoMaterialiSuTelefono: true },
-      { chiave: "rif_preventivo", etichetta: "Rif. Preventivo", larghezza: 2 },
+      { chiave: "rif_preventivo", etichetta: "Rif. Preventivo", larghezza: 2, scegliPreventivo: true, segnaposto: "Tocca per scegliere tra i preventivi del cliente" },
       { chiave: "fatto_conto", etichetta: "Fatto conto", tipo: "scelta", opzioniFisse: ["Si", "No"], larghezza: 1, sottoMaterialiSuTelefono: true },
       { chiave: "stato", etichetta: "Stato", tipo: "scelta", opzioniDa: "stati_documento", titoloOpzioni: "Stati documento", larghezza: 1, sottoMaterialiSuTelefono: true },
       { chiave: "pagata", etichetta: "Pagata", tipo: "booleano", larghezza: 0.5, sottoMaterialiSuTelefono: true },

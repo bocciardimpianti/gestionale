@@ -9,6 +9,7 @@ import GestioneElenco from "./GestioneElenco";
 import { TestoConTecnici } from "./NomeTecnico";
 import CampoDocumento from "./CampoDocumento";
 import AggiungiDaDdt, { type MaterialeDaDdt } from "./AggiungiDaDdt";
+import SceltaPreventivo, { testoRiferimento } from "./SceltaPreventivo";
 import CampoImmagine, { immagineDa, Miniatura, riduci, urlFirmato } from "./CampoImmagine";
 import { eUnitaEsterna, gasDaDescrizione, GAS_REFRIGERANTI, testoUnitaInterne } from "../clima";
 import { applicaCorrezioni, impiantiDaRapportino } from "../impiantiAuto";
@@ -96,6 +97,8 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     return () => { window.removeEventListener("resize", adattaTabella); window.clearTimeout(t); };
   }, [adattaTabella]);
   const [rigaSel, setRigaSel] = useState<number | null>(null);
+  // Campo con l'elenco dei preventivi del cliente aperto (es. "rif_preventivo")
+  const [sceltaPrev, setSceltaPrev] = useState<string | null>(null);
   // Righe spuntate per eliminarne più insieme (si azzerano quando le righe cambiano numero o ordine)
   const [spuntate, setSpuntate] = useState<Set<number>>(() => new Set());
   useEffect(() => { setSpuntate(new Set()); }, [righe.length]);
@@ -775,6 +778,13 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
           )}
         </span>
       );
+    else if (c.scegliPreventivo)
+      controllo = (
+        <span className="scelta">
+          <input {...props} onClick={() => { if (modificabile) setSceltaPrev(c.chiave); }} />
+          {modificabile && <button type="button" className="apri-scelta-prev" title="Scegli tra i preventivi del cliente" onClick={() => setSceltaPrev(c.chiave)}><FileClock size={16} /></button>}
+        </span>
+      );
     else controllo = <input {...props} />;
 
     return (
@@ -1362,6 +1372,17 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
           <CercaMateriale chiediQuantita onChiudi={() => setCercaMateriale(false)}
             onScegli={(m, q) => aggiungiRiga({ ...rigaDaMateriale(m), ...(q !== undefined ? { quantita: q } : {}) })} onRigaVuota={() => aggiungiRiga()} />
         </div>
+      )}
+      {sceltaPrev && (
+        <SceltaPreventivo clienteId={dati.cliente_id ? Number(dati.cliente_id) : null} nomeCliente={String(testoRif.cliente_id ?? dati.cliente ?? "")}
+          attuale={String(dati[sceltaPrev] ?? "")} onChiudi={() => setSceltaPrev(null)}
+          onScelta={(p) => {
+            cambia(sceltaPrev, testoRiferimento(p));
+            // Il totale del preventivo si copia nel rapportino (vale solo con "Considera totale preventivo")
+            if (cfg.sezione === "rapporti" && p.totale != null) cambia("totale_preventivo", p.totale);
+            setStato(`Riferimento: ${testoRiferimento(p)}`);
+            setSceltaPrev(null);
+          }} />
       )}
       {daDdt && (
         <div onMouseDown={(e) => e.stopPropagation()}>
