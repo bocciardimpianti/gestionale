@@ -56,7 +56,8 @@ const somiglianza = (a: number, b: number) => {
 const MANODOPERA = /manodopera|ore\s+(di\s+)?lavoro|^ore\b|mano\s+d['’]?opera/i;
 const eManodopera = (r: { descrizione: string | null }) => MANODOPERA.test(String(r.descrizione ?? ""));
 // Voci di guadagno del preventivo (materiale vario, perdite di tempo, imprevisti…): non si installano, sono margine
-const GUADAGNO = /material[ei]\s+var|^var[ie]\b|perdit[ae]\s+(di\s+)?tempo|imprevist|spese\s+general|margine|^minuteri/i;
+// (anche solo "Vario", "Varie", "Vari" in qualsiasi punto: non "Variatore", "Variabile")
+const GUADAGNO = /\bvari[oe]?\b|perdit[ae]\s+(di\s+)?tempo|imprevist|spese\s+general|margine|^minuteri/i;
 const eGuadagno = (r: { descrizione: string | null }) => GUADAGNO.test(String(r.descrizione ?? "").trim());
 const ETICHETTE: Record<Esito, string> = {
   completo: "Installato", parziale: "In parte", di_piu: "Messo di più", non_installato: "Non installato", non_preventivato: "Non preventivato",
