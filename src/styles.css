@@ -2720,3 +2720,7 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
   .cp-lato:first-child::before { content: "Preventivo"; font-size: 11px; color: var(--tenue, #6f7680); grid-column: 1 / -1; }
   .cp-lato:last-child::before { content: "Messo"; font-size: 11px; color: var(--tenue, #6f7680); grid-column: 1 / -1; }
 }
+.cp-abbina { grid-column: 1 / -1; justify-self: start; font-size: 12px; }
+.cp-simile { color: #2856b3; font-style: italic; }
+.finestra-abbina { width: min(560px, 100%); }
+.finestra-abbina .finestra-corpo { display: flex; flex-direction: column; gap: 6px; }

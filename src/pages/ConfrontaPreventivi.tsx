@@ -12,7 +12,9 @@ import { testoRiferimento } from "../components/SceltaPreventivo";
 // in parte, non installato e cosa è stato messo senza essere nel preventivo; poi le ore preventivate e lavorate.
 
 type Prev = { id: number; data: string; numero: string | null; totale: number | null; imponibile: number | null; stato: string | null;
-  ore_lavoro: number | null; numero_tecnici: number | null; tariffa_oraria: number | null; manodopera?: number | null; cliente?: { nome: string } | null; cliente_id: number | null };
+  ore_lavoro: number | null; numero_tecnici: number | null; tariffa_oraria: number | null; manodopera?: number | null; cliente?: { nome: string } | null; cliente_id: number | null;
+  // Materiale del preventivo → materiale simile messo nei rapportini, abbinati a mano (script 0075)
+  abbinamenti_confronto?: Record<string, string> | null };
 type RigaPrev = { materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
 type Rapp = { id: number; numero: number | null; data: string; totale_ore: number | null; imponibile: number | null; tecnico?: { nome: string } | null; attivita: string | null };
 type RigaRapp = { rapporto_id: number; materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
@@ -21,6 +23,8 @@ type Voce = {
   chiave: string; descrizione: string; um: string;
   prev: { q: number; importo: number } | null;
   messo: { q: number; importo: number; rapportini: Set<number> } | null;
+  // Abbinato a mano a un materiale simile installato
+  simile?: { chiave: string; descrizione: string };
 };
 type Esito = "completo" | "parziale" | "di_piu" | "non_installato" | "non_preventivato";
 
@@ -49,9 +53,18 @@ export default function ConfrontaPreventivi() {
   const [errore, setErrore] = useState("");
   const [filtro, setFiltro] = useState<Esito | "tutti">("tutti");
   const [scheda, setScheda] = useState<{ sezione: string; valori: Record<string, unknown> } | null>(null);
+  const [abbinamenti, setAbbinamenti] = useState<Record<string, string>>({});
+  const [abbina, setAbbina] = useState<Voce | null>(null);
+  useEffect(() => { setAbbinamenti(scelto?.abbinamenti_confronto ?? {}); }, [scelto]);
+  const salvaAbbinamenti = async (nuovi: Record<string, string>) => {
+    setAbbinamenti(nuovi);
+    const { error } = await supabase.from("preventivi").update({ abbinamenti_confronto: nuovi }).eq("id", scelto!.id);
+    if (error) setErrore(/abbinamenti_confronto/.test(error.message) ? "Per ricordare gli abbinamenti esegui su Supabase lo script 0075 (per ora valgono finché resti in questa pagina)" : error.message);
+    else setPreventivi((l) => (l ?? []).map((p) => (p.id === scelto!.id ? { ...p, abbinamenti_confronto: nuovi } : p)));
+  };
 
   useEffect(() => {
-    supabase.from("preventivi").select("id, data, numero, totale, imponibile, stato, ore_lavoro, numero_tecnici, tariffa_oraria, manodopera, cliente_id, cliente:clienti(nome)")
+    supabase.from("preventivi").select("*, cliente:clienti(nome)")
       .is("eliminato_il", null).order("data", { ascending: false }).limit(1000)
       .then(async ({ data, error }) => {
         // Script 0068 non eseguito: senza le colonne della manodopera
@@ -103,9 +116,19 @@ export default function ConfrontaPreventivi() {
       v.messo = messo;
       m.set(k, v);
     }
+    // Abbinamenti fatti a mano: il materiale simile messo vale come installato per quello del preventivo
+    for (const [kPrev, kMesso] of Object.entries(abbinamenti)) {
+      const v = m.get(kPrev), w = m.get(kMesso);
+      if (!v?.prev || !w?.messo || v === w) continue;
+      const messo = v.messo ?? { q: 0, importo: 0, rapportini: new Set<number>() };
+      messo.q += w.messo.q; messo.importo += w.messo.importo; w.messo.rapportini.forEach((id) => messo.rapportini.add(id));
+      v.messo = messo;
+      v.simile = { chiave: kMesso, descrizione: w.descrizione };
+      if (w.prev) w.messo = null; else m.delete(kMesso);
+    }
     const ordine: Esito[] = ["non_installato", "parziale", "di_piu", "completo", "non_preventivato"];
     return [...m.values()].sort((a, b) => ordine.indexOf(esitoDi(a)) - ordine.indexOf(esitoDi(b)) || a.descrizione.localeCompare(b.descrizione));
-  }, [dati]);
+  }, [dati, abbinamenti]);
 
   const conta = useMemo(() => {
     const c: Record<Esito, number> = { completo: 0, parziale: 0, di_piu: 0, non_installato: 0, non_preventivato: 0 };
@@ -225,11 +248,15 @@ export default function ConfrontaPreventivi() {
                       <div className="cp-esito"><span className={`cp-badge ${e}`}>{e === "completo" && <CheckCircle2 size={12} />} {ETICHETTE[e]}</span></div>
                       <div className="cp-lato">
                         {v.messo ? <>
-                          <span className="cp-descr">{v.descrizione}
+                          <span className="cp-descr">{v.simile ? <span className="cp-simile">≈ {v.simile.descrizione}</span> : v.descrizione}
                             <span className="piccolo cp-dove">{[...v.messo.rapportini].map((id) => `n. ${numeroDi.get(id)?.numero ?? "?"}`).join(", ")}</span></span>
                           <span className="cp-num"><b>{qta(v.messo.q)}</b> {v.um}</span>
                           <span className="cp-num piccolo">{euro(v.messo.importo)}</span>
                         </> : <span className="piccolo cp-vuoto">non installato</span>}
+                        {v.prev && (e === "non_installato" || e === "parziale") && !v.simile && (
+                          <button type="button" className="link cp-abbina" onClick={() => setAbbina(v)}>È stato messo un materiale simile…</button>
+                        )}
+                        {v.simile && <button type="button" className="link cp-abbina" onClick={() => { const n = { ...abbinamenti }; delete n[v.chiave]; salvaAbbinamenti(n); }}>Togli abbinamento</button>}
                       </div>
                     </div>
                   );
@@ -241,6 +268,25 @@ export default function ConfrontaPreventivi() {
         </>
       )}
 
+      {abbina && (
+        <div className="velo" onMouseDown={() => setAbbina(null)}>
+          <div className="finestra finestra-abbina" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="finestra-titolo">Materiale simile installato<button type="button" className="chiudi" onClick={() => setAbbina(null)}><X size={20} /></button></div>
+            <div className="finestra-corpo">
+              <p className="piccolo">Nel preventivo: <b>{abbina.descrizione}</b> ({qta(abbina.prev?.q ?? 0)} {abbina.um}). Scegli il materiale messo al suo posto nei rapportini:</p>
+              {voci.filter((w) => w.messo && w.chiave !== abbina.chiave && !Object.values(abbinamenti).includes(w.chiave))
+                .sort((a, b) => Number(!!a.prev) - Number(!!b.prev))
+                .map((w) => (
+                  <button key={w.chiave} type="button" className="cp-voce" onClick={() => { salvaAbbinamenti({ ...abbinamenti, [abbina.chiave]: w.chiave }); setAbbina(null); }}>
+                    <span className="cp-voce-testi"><b>{w.descrizione}</b><span className="piccolo">{qta(w.messo!.q)} {w.um} · {w.prev ? "anche nel preventivo" : "non preventivato"}</span></span>
+                    <ChevronRight size={18} />
+                  </button>
+                ))}
+              {!voci.some((w) => w.messo && w.chiave !== abbina.chiave) && <p className="vuoto-linguetta">Nei rapportini non ci sono altri materiali.</p>}
+            </div>
+          </div>
+        </div>
+      )}
       {scheda && (
         <Scheda cfg={ARCHIVI[scheda.sezione]} valori={scheda.valori} cartelle={[]} nelCestino={false}
           onChiudi={() => setScheda(null)}
