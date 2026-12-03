@@ -49,7 +49,24 @@ export default function ConfrontaPreventivi() {
   const { profilo, puo } = useAuth();
   const [preventivi, setPreventivi] = useState<Prev[] | null>(null);
   const [cerca, setCerca] = useState("");
-  const [scelto, setScelto] = useState<Prev | null>(null);
+  // Preventivi spuntati nell'elenco e preventivi messi a confronto (uno o più, accorpati)
+  const [spuntati, setSpuntati] = useState<Map<number, Prev>>(new Map());
+  const [confronto, setConfronto] = useState<Prev[] | null>(null);
+  // Vista unica dei preventivi a confronto: nomi uniti, totali e ore sommati
+  const scelto = useMemo<Prev | null>(() => {
+    if (!confronto?.length) return null;
+    const primo = confronto[0];
+    if (confronto.length === 1) return primo;
+    const clienti = [...new Set(confronto.map((p) => p.cliente?.nome ?? "senza cliente"))];
+    return {
+      ...primo, numero: confronto.map((p) => p.numero || "Preventivo").join(" + "),
+      totale: confronto.reduce((t, p) => t + n(p.totale ?? p.imponibile), 0), imponibile: null,
+      ore_lavoro: confronto.reduce((t, p) => t + n(p.ore_lavoro) * (p.numero_tecnici == null ? 1 : n(p.numero_tecnici)), 0), numero_tecnici: 1,
+      cliente: { nome: clienti.join(", ") },
+      abbinamenti_confronto: Object.assign({}, ...confronto.map((p) => p.abbinamenti_confronto ?? {})),
+    };
+  }, [confronto]);
+  const setScelto = (p: Prev | null) => { if (!p) setConfronto(null); else setConfronto((c) => (c ? [...c] : [p])); };
   const [dati, setDati] = useState<{ righePrev: RigaPrev[]; rapporti: Rapp[]; righeRapp: RigaRapp[] } | null>(null);
   const [errore, setErrore] = useState("");
   const [filtro, setFiltro] = useState<Esito | "tutti">("tutti");
@@ -62,7 +79,7 @@ export default function ConfrontaPreventivi() {
     if (!scelto || !dati) return;
     setInCorso("Collegamento al magazzino…");
     try {
-      const a = await mettiInMagazzino("righe_preventivo", { campo: "preventivo_id", valori: [scelto.id] });
+      const a = await mettiInMagazzino("righe_preventivo", { campo: "preventivo_id", valori: (confronto ?? []).map((p) => p.id) });
       const b = await mettiInMagazzino("righe_rapporto", { campo: "rapporto_id", valori: dati.rapporti.map((r) => r.id) });
       setInCorso(`${a.righe + b.righe} righe collegate al magazzino (${a.creati + b.creati} articoli nuovi, segnati "da rivedere" in Materiali).`);
       setScelto({ ...scelto });
@@ -71,9 +88,14 @@ export default function ConfrontaPreventivi() {
   useEffect(() => { setAbbinamenti(scelto?.abbinamenti_confronto ?? {}); }, [scelto]);
   const salvaAbbinamenti = async (nuovi: Record<string, string>) => {
     setAbbinamenti(nuovi);
-    const { error } = await supabase.from("preventivi").update({ abbinamenti_confronto: nuovi }).eq("id", scelto!.id);
+    // Con più preventivi accorpati gli abbinamenti si salvano in ognuno
+    const ids = (confronto ?? []).map((p) => p.id);
+    const { error } = await supabase.from("preventivi").update({ abbinamenti_confronto: nuovi }).in("id", ids);
     if (error) setErrore(/abbinamenti_confronto/.test(error.message) ? "Per ricordare gli abbinamenti esegui su Supabase lo script 0075 (per ora valgono finché resti in questa pagina)" : error.message);
-    else setPreventivi((l) => (l ?? []).map((p) => (p.id === scelto!.id ? { ...p, abbinamenti_confronto: nuovi } : p)));
+    else {
+      setPreventivi((l) => (l ?? []).map((p) => (ids.includes(p.id) ? { ...p, abbinamenti_confronto: nuovi } : p)));
+      setConfronto((c) => (c ?? []).map((p) => ({ ...p, abbinamenti_confronto: nuovi })));
+    }
   };
 
   useEffect(() => {
@@ -92,23 +114,27 @@ export default function ConfrontaPreventivi() {
 
   // Preventivo scelto: le sue righe e i rapportini che lo citano in "Rif. Preventivo"
   useEffect(() => {
-    if (!scelto) return;
+    if (!confronto?.length) return;
     setDati(null);
     (async () => {
-      const rif = testoRiferimento(scelto).replace(/[%_]/g, "");
-      const [rp, ra] = await Promise.all([
-        supabase.from("righe_preventivo").select("materiale_id, descrizione, quantita, unita_misura, totale").eq("preventivo_id", scelto.id).order("ordine"),
-        supabase.from("rapporti").select("id, numero, data, totale_ore, imponibile, attivita, tecnico:tecnici(nome)").ilike("rif_preventivo", `%${rif}%`).is("eliminato_il", null).order("data"),
+      // Rapportini che citano almeno uno dei preventivi (una ricerca per preventivo, senza doppioni)
+      const [rp, ...ra] = await Promise.all([
+        supabase.from("righe_preventivo").select("materiale_id, descrizione, quantita, unita_misura, totale").in("preventivo_id", confronto.map((p) => p.id)).order("ordine"),
+        ...confronto.map((p) => supabase.from("rapporti").select("id, numero, data, totale_ore, imponibile, attivita, tecnico:tecnici(nome)")
+          .ilike("rif_preventivo", `%${testoRiferimento(p).replace(/[%_]/g, "")}%`).is("eliminato_il", null)),
       ]);
-      if (rp.error || ra.error) return setErrore((rp.error ?? ra.error)!.message);
-      const rapporti = (ra.data ?? []) as unknown as Rapp[];
+      const errRa = ra.find((x) => x.error)?.error;
+      if (rp.error || errRa) return setErrore((rp.error ?? errRa)!.message);
+      const perId = new Map<number, Rapp>();
+      for (const x of ra) for (const r of (x.data ?? []) as unknown as Rapp[]) perId.set(r.id, r);
+      const rapporti = [...perId.values()].sort((a, b) => a.data.localeCompare(b.data));
       const rr = rapporti.length
         ? await supabase.from("righe_rapporto").select("rapporto_id, materiale_id, descrizione, quantita, unita_misura, totale").in("rapporto_id", rapporti.map((r) => r.id))
         : { data: [], error: null };
       if (rr.error) return setErrore(rr.error.message);
       setDati({ righePrev: (rp.data ?? []) as RigaPrev[], rapporti, righeRapp: (rr.data ?? []) as RigaRapp[] });
     })();
-  }, [scelto]);
+  }, [confronto]);
 
   const voci = useMemo(() => {
     if (!dati) return [];
@@ -179,18 +205,26 @@ export default function ConfrontaPreventivi() {
 
       {!scelto && (
         <>
-          <p className="piccolo">Scegli un preventivo: si confronta con tutti i rapportini che lo hanno in <b>Rif. Preventivo</b>.</p>
+          <p className="piccolo">Spunta uno o più preventivi (es. gli appartamenti dello stesso cantiere): vengono accorpati e confrontati con tutti i rapportini che li hanno in <b>Rif. Preventivo</b>.</p>
           <label className="cp-cerca"><Search size={16} /><input type="search" placeholder="Cerca oggetto, cliente, data…" value={cerca} onChange={(e) => setCerca(e.target.value)} autoFocus /></label>
           {!preventivi && <p className="piccolo">Caricamento…</p>}
           <div className="cp-elenco">
             {visibiliPrev.map((p) => (
-              <button key={p.id} type="button" className="cp-voce" onClick={() => { setScelto(p); setFiltro("tutti"); }}>
+              <button key={p.id} type="button" className={`cp-voce${spuntati.has(p.id) ? " spuntato" : ""}`}
+                onClick={() => setSpuntati((m) => { const x = new Map(m); if (x.has(p.id)) x.delete(p.id); else x.set(p.id, p); return x; })}>
+                <input type="checkbox" className="sp-spunta" checked={spuntati.has(p.id)} readOnly tabIndex={-1} />
                 <span className="cp-voce-testi"><b>{p.numero || "Preventivo"}</b><span className="piccolo">{dataIt(p.data)} · {p.cliente?.nome ?? "senza cliente"}{p.stato ? ` · ${p.stato}` : ""}</span></span>
                 <span className="cp-voce-totale">{euro(n(p.totale ?? p.imponibile))}</span>
-                <ChevronRight size={18} />
               </button>
             ))}
           </div>
+          {spuntati.size > 0 && (
+            <div className="cp-conferma">
+              <span>{spuntati.size === 1 ? "1 preventivo" : `${spuntati.size} preventivi accorpati`} · {euro([...spuntati.values()].reduce((t, p) => t + n(p.totale ?? p.imponibile), 0))}</span>
+              <button type="button" className="link" onClick={() => setSpuntati(new Map())}>Togli le spunte</button>
+              <button type="button" className="btn blu" onClick={() => { setConfronto([...spuntati.values()]); setFiltro("tutti"); }}>Confronta <ChevronRight size={16} /></button>
+            </div>
+          )}
         </>
       )}
 
@@ -199,10 +233,12 @@ export default function ConfrontaPreventivi() {
           <div className="cp-intestazione">
             <div>
               <b className="cp-titolo">{scelto.numero || "Preventivo"}</b>
-              <span className="piccolo">{scelto.cliente?.nome ?? "senza cliente"} · del {dataIt(scelto.data)} · totale {euro(n(scelto.totale ?? scelto.imponibile))}</span>
+              <span className="piccolo">{scelto.cliente?.nome ?? "senza cliente"} · {confronto!.length > 1 ? `${confronto!.length} preventivi accorpati` : `del ${dataIt(scelto.data)}`} · totale {euro(n(scelto.totale ?? scelto.imponibile))}</span>
             </div>
             <span style={{ flex: 1 }} />
-            <button type="button" className="btn grigio piccolo-btn" onClick={() => apri("preventivi", scelto.id)}><ExternalLink size={14} /> Apri preventivo</button>
+            {(confronto ?? []).map((p) => (
+              <button key={p.id} type="button" className="btn grigio piccolo-btn" onClick={() => apri("preventivi", p.id)}><ExternalLink size={14} /> {confronto!.length > 1 ? p.numero || "Preventivo" : "Apri preventivo"}</button>
+            ))}
             <button type="button" className="btn grigio piccolo-btn" onClick={() => { setScelto(null); setDati(null); }}><X size={14} /> Cambia</button>
           </div>
 
