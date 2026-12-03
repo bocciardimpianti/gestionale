@@ -1,5 +1,6 @@
 import { codiciProdotto } from "./fotoMateriali/codici";
 import { recuperaOriginali } from "./ddtOriginali";
+import { mettiInMagazzino, type TabellaRighe } from "./mettiInMagazzino";
 import { ddtEasyfattDaRapporti } from "./ddtEasyfatt";
 import { totaliDivisi } from "./dividiRapportino";
 import type { Colonna } from "./components/Griglia";
@@ -326,6 +327,19 @@ export const titoloGiorno = (v: unknown) => {
   const t = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
+
+// Azione delle schede con righe: le righe scritte senza articolo di magazzino diventano articoli (o si collegano a uno uguale)
+const azioneInMagazzino = (tabella: TabellaRighe, campo: string, fornitore?: (d: Record<string, unknown>) => string | null) => ({
+  etichetta: "Metti in magazzino le righe senza articolo", salvaPrima: true,
+  mostra: (d: Record<string, unknown>) => !!d.id,
+  esegui: async (d: Record<string, unknown>, { aggiorna }: { aggiorna: () => void }) => {
+    try {
+      const e = await mettiInMagazzino(tabella, { campo, valori: [Number(d.id)] }, fornitore?.(d) ?? null);
+      alert(e.righe ? `${e.righe} righe collegate al magazzino: ${e.trovati} articoli già esistenti, ${e.creati} creati nuovi (segnati "da rivedere" in Materiali).` : "Tutte le righe sono già collegate a un articolo di magazzino.");
+      if (e.righe) aggiorna();
+    } catch (err) { alert((err as Error).message); }
+  },
+});
 
 export const ARCHIVI: Record<string, Archivio> = {
   fgas: {
@@ -656,7 +670,7 @@ export const ARCHIVI: Record<string, Archivio> = {
     quandoCambia: oreRapporto,
     calcolaTotali: totaliRapporto,
     stampa: stampaRapporto,
-    azioniScheda: [{
+    azioniScheda: [azioneInMagazzino("righe_rapporto", "rapporto_id"), {
       // DDT per Danea Easy Fatt con i materiali da fatturare del rapportino salvato (senza prezzi; si importa in Easy Fatt)
       etichetta: "DDT per Easy Fatt", mostra: (d) => !!d.id && !!d.cliente_id,
       esegui: async (d) => {
@@ -1029,7 +1043,7 @@ export const ARCHIVI: Record<string, Archivio> = {
     restaApertaDopoSalva: true,
     calcolaTotali: totaliPreventivo,
     stampa: stampaPreventivo,
-    azioniScheda: [{
+    azioniScheda: [azioneInMagazzino("righe_preventivo", "preventivo_id"), {
       etichetta: "Apri nel foglio guidato", inEvidenza: true,
       mostra: (d) => !!d.id && !!d.configurazione,
       esegui: (d) => { location.hash = `#/preventivo-guidato?id=${d.id}`; },
@@ -1154,7 +1168,7 @@ export const ARCHIVI: Record<string, Archivio> = {
         { chiave: "pagato", titolo: "Pagato", larghezza: 60, tipo: "booleano" },
       ],
     }],
-    azioniScheda: [{
+    azioniScheda: [azioneInMagazzino("righe_ddt_acquisto", "ddt_id", (d) => (d.fornitore ? String(d.fornitore) : null)), {
       // DDT importati prima dello script 0064: si riprendono dal PDF codice e descrizione del fornitore di ogni riga
       etichetta: "Recupera dal PDF codici e descrizioni del fornitore", mostra: (d) => !!d.id && !!d.pdf,
       esegui: async (d, { aggiorna }) => {

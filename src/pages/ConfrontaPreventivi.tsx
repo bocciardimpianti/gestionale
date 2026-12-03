@@ -5,6 +5,7 @@ import { ARCHIVI } from "../archivi";
 import { dataIt, supabase } from "../supabase";
 import { useAuth } from "../auth";
 import { testoRiferimento } from "../components/SceltaPreventivo";
+import { mettiInMagazzino } from "../mettiInMagazzino";
 
 // Confronta preventivi (solo titolari e amministrazione): un preventivo e tutti i rapportini che lo hanno come
 // "Rif. Preventivo". Schermo diviso: a sinistra i materiali del preventivo, a destra quelli realmente messi
@@ -55,6 +56,18 @@ export default function ConfrontaPreventivi() {
   const [scheda, setScheda] = useState<{ sezione: string; valori: Record<string, unknown> } | null>(null);
   const [abbinamenti, setAbbinamenti] = useState<Record<string, string>>({});
   const [abbina, setAbbina] = useState<Voce | null>(null);
+  const [inCorso, setInCorso] = useState("");
+  // Materiali senza articolo di magazzino (preventivo e rapportini): diventano articoli, così il confronto è preciso
+  const inMagazzino = async () => {
+    if (!scelto || !dati) return;
+    setInCorso("Collegamento al magazzino…");
+    try {
+      const a = await mettiInMagazzino("righe_preventivo", { campo: "preventivo_id", valori: [scelto.id] });
+      const b = await mettiInMagazzino("righe_rapporto", { campo: "rapporto_id", valori: dati.rapporti.map((r) => r.id) });
+      setInCorso(`${a.righe + b.righe} righe collegate al magazzino (${a.creati + b.creati} articoli nuovi, segnati "da rivedere" in Materiali).`);
+      setScelto({ ...scelto });
+    } catch (e) { setInCorso("Errore: " + (e as Error).message); }
+  };
   useEffect(() => { setAbbinamenti(scelto?.abbinamenti_confronto ?? {}); }, [scelto]);
   const salvaAbbinamenti = async (nuovi: Record<string, string>) => {
     setAbbinamenti(nuovi);
@@ -220,6 +233,13 @@ export default function ConfrontaPreventivi() {
                   <span className="piccolo">su {euro(importoPrevMat)} preventivati · rapportini in tutto {euro(importoRapporti)}</span></div>
               </div>
 
+              {voci.some((v) => v.chiave.startsWith("d")) && (
+                <div className="cp-fuori">
+                  <span><b>{voci.filter((v) => v.chiave.startsWith("d")).length}</b> materiali non sono articoli di magazzino: si confrontano solo per descrizione uguale.</span>
+                  <button type="button" className="btn blu piccolo-btn" onClick={inMagazzino}>Mettili in magazzino</button>
+                </div>
+              )}
+              {inCorso && <p className={inCorso.startsWith("Errore") ? "errore" : "piccolo"}>{inCorso}</p>}
               <div className="sc-rapidi cp-filtri">
                 {(["tutti", "non_installato", "parziale", "di_piu", "completo", "non_preventivato"] as const).map((f) => (
                   <button key={f} type="button" className={`sc-filtro${filtro === f ? " attivo" : ""}`} onClick={() => setFiltro(f)}>
@@ -240,7 +260,7 @@ export default function ConfrontaPreventivi() {
                     <div key={v.chiave} className={`cp-riga esito-${e}`}>
                       <div className="cp-lato">
                         {v.prev ? <>
-                          <span className="cp-descr">{v.descrizione}</span>
+                          <span className="cp-descr">{v.descrizione}{v.chiave.startsWith("d") && <span className="cp-fuori-tag">fuori magazzino</span>}</span>
                           <span className="cp-num"><b>{qta(v.prev.q)}</b> {v.um}</span>
                           <span className="cp-num piccolo">{euro(v.prev.importo)}</span>
                         </> : <span className="piccolo cp-vuoto">non nel preventivo</span>}
