@@ -15,7 +15,10 @@ import { mettiInMagazzino } from "../mettiInMagazzino";
 type Prev = { id: number; data: string; numero: string | null; totale: number | null; imponibile: number | null; stato: string | null;
   ore_lavoro: number | null; numero_tecnici: number | null; tariffa_oraria: number | null; manodopera?: number | null; cliente?: { nome: string } | null; cliente_id: number | null;
   // Materiale del preventivo → materiale simile messo nei rapportini, abbinati a mano (script 0075)
-  abbinamenti_confronto?: Record<string, string> | null };
+  // (uno o più materiali messi per lo stesso materiale del preventivo)
+  abbinamenti_confronto?: Abbinamenti | null };
+type Abbinamenti = Record<string, string | string[]>;
+const listaDi = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
 type RigaPrev = { materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
 type Rapp = { id: number; numero: number | null; data: string; totale_ore: number | null; imponibile: number | null; tecnico?: { nome: string } | null; attivita: string | null };
 type RigaRapp = { rapporto_id: number; materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
@@ -25,7 +28,7 @@ type Voce = {
   prev: { q: number; importo: number } | null;
   messo: { q: number; importo: number; rapportini: Set<number> } | null;
   // Abbinato a mano a un materiale simile installato
-  simile?: { chiave: string; descrizione: string };
+  simili?: { chiave: string; descrizione: string }[];
 };
 type Esito = "completo" | "parziale" | "di_piu" | "non_installato" | "non_preventivato";
 
@@ -71,8 +74,11 @@ export default function ConfrontaPreventivi() {
   const [errore, setErrore] = useState("");
   const [filtro, setFiltro] = useState<Esito | "tutti">("tutti");
   const [scheda, setScheda] = useState<{ sezione: string; valori: Record<string, unknown> } | null>(null);
-  const [abbinamenti, setAbbinamenti] = useState<Record<string, string>>({});
-  const [abbina, setAbbina] = useState<Voce | null>(null);
+  const [abbinamenti, setAbbinamenti] = useState<Abbinamenti>({});
+  // Finestra di abbinamento: da un materiale del preventivo ("prev") o da uno messo non preventivato ("messo")
+  const [abbina, setAbbina] = useState<{ verso: "prev" | "messo"; voce: Voce } | null>(null);
+  const usati = useMemo(() => new Set(Object.values(abbinamenti).flatMap(listaDi)), [abbinamenti]);
+  const abbinaA = (kPrev: string, kMesso: string) => { salvaAbbinamenti({ ...abbinamenti, [kPrev]: [...listaDi(abbinamenti[kPrev]), kMesso] }); setAbbina(null); };
   const [inCorso, setInCorso] = useState("");
   // Materiali senza articolo di magazzino (preventivo e rapportini): diventano articoli, così il confronto è preciso
   const inMagazzino = async () => {
@@ -86,7 +92,7 @@ export default function ConfrontaPreventivi() {
     } catch (e) { setInCorso("Errore: " + (e as Error).message); }
   };
   useEffect(() => { setAbbinamenti(scelto?.abbinamenti_confronto ?? {}); }, [scelto]);
-  const salvaAbbinamenti = async (nuovi: Record<string, string>) => {
+  const salvaAbbinamenti = async (nuovi: Abbinamenti) => {
     setAbbinamenti(nuovi);
     // Con più preventivi accorpati gli abbinamenti si salvano in ognuno
     const ids = (confronto ?? []).map((p) => p.id);
@@ -156,13 +162,13 @@ export default function ConfrontaPreventivi() {
       m.set(k, v);
     }
     // Abbinamenti fatti a mano: il materiale simile messo vale come installato per quello del preventivo
-    for (const [kPrev, kMesso] of Object.entries(abbinamenti)) {
+    for (const [kPrev, val] of Object.entries(abbinamenti)) for (const kMesso of listaDi(val)) {
       const v = m.get(kPrev), w = m.get(kMesso);
       if (!v?.prev || !w?.messo || v === w) continue;
       const messo = v.messo ?? { q: 0, importo: 0, rapportini: new Set<number>() };
       messo.q += w.messo.q; messo.importo += w.messo.importo; w.messo.rapportini.forEach((id) => messo.rapportini.add(id));
       v.messo = messo;
-      v.simile = { chiave: kMesso, descrizione: w.descrizione };
+      v.simili = [...(v.simili ?? []), { chiave: kMesso, descrizione: w.descrizione }];
       if (w.prev) w.messo = null; else m.delete(kMesso);
     }
     const ordine: Esito[] = ["non_installato", "parziale", "di_piu", "completo", "non_preventivato"];
@@ -304,15 +310,18 @@ export default function ConfrontaPreventivi() {
                       <div className="cp-esito"><span className={`cp-badge ${e}`}>{e === "completo" && <CheckCircle2 size={12} />} {ETICHETTE[e]}</span></div>
                       <div className="cp-lato">
                         {v.messo ? <>
-                          <span className="cp-descr">{v.simile ? <span className="cp-simile">≈ {v.simile.descrizione}</span> : v.descrizione}
+                          <span className="cp-descr">{v.simili?.length ? <span className="cp-simile">{v.simili.map((x) => `≈ ${x.descrizione}`).join(" · ")}</span> : v.descrizione}
                             <span className="piccolo cp-dove">{[...v.messo.rapportini].map((id) => `n. ${numeroDi.get(id)?.numero ?? "?"}`).join(", ")}</span></span>
                           <span className="cp-num"><b>{qta(v.messo.q)}</b> {v.um}</span>
                           <span className="cp-num piccolo">{euro(v.messo.importo)}</span>
                         </> : <span className="piccolo cp-vuoto">non installato</span>}
-                        {v.prev && (e === "non_installato" || e === "parziale") && !v.simile && (
-                          <button type="button" className="link cp-abbina" onClick={() => setAbbina(v)}>È stato messo un materiale simile…</button>
+                        {v.prev && (e === "non_installato" || e === "parziale") && (
+                          <button type="button" className="link cp-abbina" onClick={() => setAbbina({ verso: "prev", voce: v })}>{v.simili?.length ? "Aggiungi un altro materiale messo…" : "È stato messo con un altro nome / simile…"}</button>
                         )}
-                        {v.simile && <button type="button" className="link cp-abbina" onClick={() => { const n = { ...abbinamenti }; delete n[v.chiave]; salvaAbbinamenti(n); }}>Togli abbinamento</button>}
+                        {!v.prev && v.messo && (
+                          <button type="button" className="link cp-abbina" onClick={() => setAbbina({ verso: "messo", voce: v })}>È un materiale del preventivo…</button>
+                        )}
+                        {!!v.simili?.length && <button type="button" className="link cp-abbina" onClick={() => { const n = { ...abbinamenti }; delete n[v.chiave]; salvaAbbinamenti(n); }}>Togli abbinamento</button>}
                       </div>
                     </div>
                   );
@@ -327,18 +336,29 @@ export default function ConfrontaPreventivi() {
       {abbina && (
         <div className="velo" onMouseDown={() => setAbbina(null)}>
           <div className="finestra finestra-abbina" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="finestra-titolo">Materiale simile installato<button type="button" className="chiudi" onClick={() => setAbbina(null)}><X size={20} /></button></div>
+            <div className="finestra-titolo">{abbina.verso === "prev" ? "Materiale messo nei rapportini" : "Materiale del preventivo"}<button type="button" className="chiudi" onClick={() => setAbbina(null)}><X size={20} /></button></div>
             <div className="finestra-corpo">
-              <p className="piccolo">Nel preventivo: <b>{abbina.descrizione}</b> ({qta(abbina.prev?.q ?? 0)} {abbina.um}). Scegli il materiale messo al suo posto nei rapportini:</p>
-              {voci.filter((w) => w.messo && w.chiave !== abbina.chiave && !Object.values(abbinamenti).includes(w.chiave))
-                .sort((a, b) => Number(!!a.prev) - Number(!!b.prev))
-                .map((w) => (
-                  <button key={w.chiave} type="button" className="cp-voce" onClick={() => { salvaAbbinamenti({ ...abbinamenti, [abbina.chiave]: w.chiave }); setAbbina(null); }}>
-                    <span className="cp-voce-testi"><b>{w.descrizione}</b><span className="piccolo">{qta(w.messo!.q)} {w.um} · {w.prev ? "anche nel preventivo" : "non preventivato"}</span></span>
-                    <ChevronRight size={18} />
-                  </button>
-                ))}
-              {!voci.some((w) => w.messo && w.chiave !== abbina.chiave) && <p className="vuoto-linguetta">Nei rapportini non ci sono altri materiali.</p>}
+              {abbina.verso === "prev" ? <>
+                <p className="piccolo">Nel preventivo: <b>{abbina.voce.descrizione}</b> ({qta(abbina.voce.prev?.q ?? 0)} {abbina.voce.um}). Scegli il materiale che è stato messo per questo (stesso articolo con un altro nome, o simile):</p>
+                {voci.filter((w) => w.messo && w.chiave !== abbina.voce.chiave && !usati.has(w.chiave))
+                  .sort((x, y) => Number(!!x.prev) - Number(!!y.prev) || x.descrizione.localeCompare(y.descrizione))
+                  .map((w) => (
+                    <button key={w.chiave} type="button" className="cp-voce" onClick={() => abbinaA(abbina.voce.chiave, w.chiave)}>
+                      <span className="cp-voce-testi"><b>{w.descrizione}</b><span className="piccolo">{qta(w.messo!.q)} {w.um} · {w.prev ? "anche nel preventivo" : "non preventivato"}</span></span>
+                      <ChevronRight size={18} />
+                    </button>
+                  ))}
+              </> : <>
+                <p className="piccolo">Messo nei rapportini: <b>{abbina.voce.descrizione}</b> ({qta(abbina.voce.messo?.q ?? 0)} {abbina.voce.um}). Scegli a quale materiale del preventivo corrisponde:</p>
+                {voci.filter((w) => w.prev && w.chiave !== abbina.voce.chiave)
+                  .sort((x, y) => Number(esitoDi(x) === "completo") - Number(esitoDi(y) === "completo") || x.descrizione.localeCompare(y.descrizione))
+                  .map((w) => (
+                    <button key={w.chiave} type="button" className="cp-voce" onClick={() => abbinaA(w.chiave, abbina.voce.chiave)}>
+                      <span className="cp-voce-testi"><b>{w.descrizione}</b><span className="piccolo">{qta(w.prev!.q)} {w.um} nel preventivo · {ETICHETTE[esitoDi(w)].toLowerCase()}</span></span>
+                      <ChevronRight size={18} />
+                    </button>
+                  ))}
+              </>}
             </div>
           </div>
         </div>
