@@ -199,10 +199,12 @@ function mef(scritte: Scritta[]): DdtPdf {
   let inTabella = false;
   let dopoRiferimento = false;
   let posVisti = 0;
+  let paginaTabella = 0;
   for (const r of righe) {
     const testo = testoRiga(r);
-    if (/^POS\b.*DESCRIZIONE/i.test(testo)) { inTabella = true; continue; }
-    if (/^ASPETTO ESTERIORE/i.test(testo)) { inTabella = false; continue; }
+    if (/^POS\b.*DESCRIZIONE/i.test(testo)) { inTabella = true; paginaTabella = r.pagina; continue; }
+    // Fine della tabella: riquadro finale, fondo pagina o pagina nuova (l'intestazione della pagina dopo non è descrizione)
+    if (/^(ASPETTO ESTERIORE|Riepilogo colli)/i.test(testo) || /PAGINA \d+ DI \d+/i.test(testo) || r.pagina !== paginaTabella) { inTabella = false; continue; }
     if (!inTabella) continue;
     if (/^RIFERIMENTO ORDINE/i.test(testo)) { note.push(testo); dopoRiferimento = true; continue; }
     const el = r.el;
@@ -210,9 +212,10 @@ function mef(scritte: Scritta[]): DdtPdf {
     if (pos && el.length >= 5) {
       posVisti++;
       dopoRiferimento = false;
-      const codice = el[1].s.trim();
+      // Codice lungo stampato attaccato alla descrizione (es. "DCOEZS-BAT-ZBT5K-HTR ZZT-BAT-ZBT5K-HTR")
+      const [codice, ...restoCodice] = el[1].s.trim().split(/\s+/);
       const [qta, prezzoTxt, totaleTxt] = el.slice(-3).map((e) => e.s.trim());
-      const pezzi = el.slice(2, -3).map((e) => e.s.trim());
+      const pezzi = [...(restoCodice.length ? [restoCodice.join(" ")] : []), ...el.slice(2, -3).map((e) => e.s.trim())];
       let um = pezzi.length > 1 && /^[A-Z]{1,4}$/.test(pezzi[pezzi.length - 1]) ? pezzi.pop()! : "";
       let descrizione = pezzi.join(" ").replace(/\s+/g, " ").trim();
       if (!um) {
@@ -236,6 +239,17 @@ function mef(scritte: Scritta[]): DdtPdf {
         out.errori.push(`Riga ${codice}: quantità × prezzo (${(prezzoStampato * quantita).toFixed(2)}) diverso dal totale (${totale.toFixed(2)})`);
       if (!um) out.avvisi.push(`Riga ${codice}: unità di misura non trovata`);
       out.righe.push(riga);
+      continue;
+    }
+    // Contributo senza posizione sotto un articolo (es. "Contributo smaltimento" dei pannelli): è un costo dell'articolo,
+    // si somma al suo prezzo (così il totale del DDT torna e non si crea un materiale "Contributo")
+    const numeriDx = el.filter((e) => e.x >= 380).map((e) => e.s.trim());
+    if (out.righe.length && el[0].x >= 140 && numeriDx.length >= 3 && numeriDx.slice(-3).every(eNumeroIt) && /contribut|raee|smaltiment|eco/i.test(testo)) {
+      const ultima = out.righe[out.righe.length - 1];
+      const importo = numeroIt(numeriDx[numeriDx.length - 1]);
+      ultima.importo = Math.round(((ultima.importo ?? 0) + importo) * 100) / 100;
+      ultima.prezzo = ultima.quantita ? Math.round((ultima.importo / ultima.quantita) * 10000) / 10000 : ultima.prezzo;
+      out.avvisi.push(`Riga ${ultima.codice}: compreso ${testo.replace(/\s*[A-Z]{1,4}\s+[\d.,\s]+$/, "").trim().toLowerCase()} (${importo.toFixed(2).replace(".", ",")} €)`);
       continue;
     }
     // Testo sotto il riferimento ordine (es. nome di chi ritira) o seconda riga della descrizione
