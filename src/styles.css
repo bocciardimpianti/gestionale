@@ -2669,3 +2669,4 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .apri-scelta-prev { border: none; background: none; padding: 0 6px; color: var(--ottanio, #1d7f8c); display: grid; place-items: center; }
 .sp-barra label { flex-direction: row !important; align-items: center; gap: 6px; }
 .sp-barra .sp-cerca input { min-height: 36px; }
+.sp-spunta { width: 20px; height: 20px; margin: 0; flex: none; cursor: pointer; }

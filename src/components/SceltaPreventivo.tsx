@@ -4,18 +4,20 @@ import { dataIt, supabase } from "../supabase";
 import { COLORI_STATO, euro } from "./Griglia";
 
 // Rapportino → "Rif. Preventivo": i preventivi del cliente con i dettagli (data, totale, stato, materiali);
-// toccandone uno diventa il riferimento del rapportino.
+// se ne spuntano uno o più e diventano il riferimento del rapportino (separati da "; ").
 
 type Prev = { id: number; data: string; numero: string | null; totale: number | null; imponibile: number | null; stato: string | null; note: string | null; cliente?: { nome: string } | null };
 type Riga = { descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
 
+export type PreventivoScelto = Prev;
 export const testoRiferimento = (p: Pick<Prev, "numero" | "data">) => `${p.numero ?? "Preventivo"} del ${dataIt(p.data)}`;
+export const SEPARATORE_RIF = "; ";
 
 export default function SceltaPreventivo({ clienteId, nomeCliente, attuale, onScelta, onChiudi }: {
   clienteId: number | null;
   nomeCliente: string;
   attuale: string;
-  onScelta: (p: Prev) => void;
+  onScelta: (scelti: Prev[]) => void;
   onChiudi: () => void;
 }) {
   const [tutti, setTutti] = useState(!clienteId);
@@ -24,6 +26,15 @@ export default function SceltaPreventivo({ clienteId, nomeCliente, attuale, onSc
   const [cerca, setCerca] = useState("");
   const [aperto, setAperto] = useState<number | null>(null);
   const [righe, setRighe] = useState<Record<number, Riga[]>>({});
+  // Preventivi spuntati (quelli già nel riferimento partono spuntati)
+  const giaScelti = useMemo(() => attuale.split(SEPARATORE_RIF.trim()).map((x) => x.trim()).filter(Boolean), [attuale]);
+  const [scelti, setScelti] = useState<Map<number, Prev>>(new Map());
+  useEffect(() => {
+    if (!elenco) return;
+    setScelti((m) => (m.size ? m : new Map(elenco.filter((p) => giaScelti.includes(testoRiferimento(p))).map((p) => [p.id, p]))));
+  }, [elenco, giaScelti]);
+  const spunta = (p: Prev) => setScelti((m) => { const n = new Map(m); if (n.has(p.id)) n.delete(p.id); else n.set(p.id, p); return n; });
+  const totaleScelti = [...scelti.values()].reduce((t, p) => t + Number(p.totale ?? p.imponibile ?? 0), 0);
 
   useEffect(() => {
     setElenco(null);
@@ -60,10 +71,11 @@ export default function SceltaPreventivo({ clienteId, nomeCliente, attuale, onSc
           {!elenco && <p className="piccolo">Caricamento…</p>}
           {elenco && !visibili.length && <p className="vuoto-linguetta">Nessun preventivo{cerca ? " trovato" : tutti ? "" : " per questo cliente"}.</p>}
           {visibili.map((p) => {
-            const scelto = attuale.trim() && attuale.trim() === testoRiferimento(p);
+            const scelto = scelti.has(p.id);
             return (
               <div key={p.id} className={`sp-prev${scelto ? " scelto" : ""}`}>
                 <div className="sp-testa">
+                  <input type="checkbox" className="sp-spunta" checked={scelto} onChange={() => spunta(p)} aria-label="Scegli questo preventivo" />
                   <button type="button" className="sp-freccia" title="Mostra i materiali" onClick={() => mostraRighe(p.id)}>{aperto === p.id ? <ChevronDown size={18} /> : <ChevronRight size={18} />}</button>
                   <span className="sp-testi">
                     <b>{p.numero || "Preventivo"}</b>
@@ -72,7 +84,7 @@ export default function SceltaPreventivo({ clienteId, nomeCliente, attuale, onSc
                     {p.note && <span className="piccolo sp-note">{p.note.slice(0, 160)}</span>}
                   </span>
                   <span className="sp-totale">{euro(p.totale ?? p.imponibile ?? 0) || "0,00 €"}</span>
-                  <button type="button" className="btn blu piccolo-btn" onClick={() => onScelta(p)}>{scelto ? "Scelto ✓" : "Scegli"}</button>
+
                 </div>
                 {aperto === p.id && (
                   <div className="sp-righe">
@@ -87,7 +99,12 @@ export default function SceltaPreventivo({ clienteId, nomeCliente, attuale, onSc
             );
           })}
         </div>
-        <div className="finestra-piede"><span className="piccolo">Tocca ▸ per vedere i materiali, poi "Scegli".</span><span style={{ flex: 1 }} /><button type="button" className="btn grigio" onClick={onChiudi}>Chiudi</button></div>
+        <div className="finestra-piede">
+          <span className="piccolo">{scelti.size ? `${scelti.size} ${scelti.size === 1 ? "preventivo scelto" : "preventivi scelti"} · totale ${euro(totaleScelti) || "0,00 €"}` : "Spunta uno o più preventivi (▸ per vedere i materiali)"}</span>
+          <span style={{ flex: 1 }} />
+          <button type="button" className="btn grigio" onClick={onChiudi}>Chiudi</button>
+          <button type="button" className="btn blu" onClick={() => onScelta([...scelti.values()])}>{scelti.size ? `Conferma (${scelti.size})` : "Togli il riferimento"}</button>
+        </div>
       </div>
     </div>
   );

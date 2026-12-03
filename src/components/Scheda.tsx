@@ -9,7 +9,7 @@ import GestioneElenco from "./GestioneElenco";
 import { TestoConTecnici } from "./NomeTecnico";
 import CampoDocumento from "./CampoDocumento";
 import AggiungiDaDdt, { type MaterialeDaDdt } from "./AggiungiDaDdt";
-import SceltaPreventivo, { testoRiferimento } from "./SceltaPreventivo";
+import SceltaPreventivo, { SEPARATORE_RIF, testoRiferimento } from "./SceltaPreventivo";
 import CampoImmagine, { immagineDa, Miniatura, riduci, urlFirmato } from "./CampoImmagine";
 import { eUnitaEsterna, gasDaDescrizione, GAS_REFRIGERANTI, testoUnitaInterne } from "../clima";
 import { applicaCorrezioni, impiantiDaRapportino } from "../impiantiAuto";
@@ -1376,11 +1376,12 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       {sceltaPrev && (
         <SceltaPreventivo clienteId={dati.cliente_id ? Number(dati.cliente_id) : null} nomeCliente={String(testoRif.cliente_id ?? dati.cliente ?? "")}
           attuale={String(dati[sceltaPrev] ?? "")} onChiudi={() => setSceltaPrev(null)}
-          onScelta={(p) => {
-            cambia(sceltaPrev, testoRiferimento(p));
-            // Il totale del preventivo si copia nel rapportino (vale solo con "Considera totale preventivo")
-            if (cfg.sezione === "rapporti" && p.totale != null) cambia("totale_preventivo", p.totale);
-            setStato(`Riferimento: ${testoRiferimento(p)}`);
+          onScelta={(scelti) => {
+            const testo = scelti.map(testoRiferimento).join(SEPARATORE_RIF);
+            cambia(sceltaPrev, testo || null);
+            // Il totale dei preventivi scelti si copia nel rapportino (vale solo con "Considera totale preventivo")
+            if (cfg.sezione === "rapporti" && scelti.length) cambia("totale_preventivo", Math.round(scelti.reduce((t, p) => t + Number(p.totale ?? p.imponibile ?? 0), 0) * 100) / 100);
+            setStato(testo ? `Riferimento: ${testo}` : "Riferimento al preventivo tolto");
             setSceltaPrev(null);
           }} />
       )}
