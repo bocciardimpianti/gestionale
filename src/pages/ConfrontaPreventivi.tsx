@@ -1,0 +1,253 @@
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeftRight, CheckCircle2, ChevronRight, Clock, ExternalLink, Search, X } from "lucide-react";
+import Scheda from "../components/Scheda";
+import { ARCHIVI } from "../archivi";
+import { dataIt, supabase } from "../supabase";
+import { useAuth } from "../auth";
+import { testoRiferimento } from "../components/SceltaPreventivo";
+
+// Confronta preventivi (solo titolari e amministrazione): un preventivo e tutti i rapportini che lo hanno come
+// "Rif. Preventivo". Schermo diviso: a sinistra i materiali del preventivo, a destra quelli realmente messi
+// nei rapportini, sulla stessa riga quando sono lo stesso materiale. Si vede cosa è installato del tutto,
+// in parte, non installato e cosa è stato messo senza essere nel preventivo; poi le ore preventivate e lavorate.
+
+type Prev = { id: number; data: string; numero: string | null; totale: number | null; imponibile: number | null; stato: string | null;
+  ore_lavoro: number | null; numero_tecnici: number | null; tariffa_oraria: number | null; manodopera?: number | null; cliente?: { nome: string } | null; cliente_id: number | null };
+type RigaPrev = { materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
+type Rapp = { id: number; numero: number | null; data: string; totale_ore: number | null; imponibile: number | null; tecnico?: { nome: string } | null; attivita: string | null };
+type RigaRapp = { rapporto_id: number; materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
+
+type Voce = {
+  chiave: string; descrizione: string; um: string;
+  prev: { q: number; importo: number } | null;
+  messo: { q: number; importo: number; rapportini: Set<number> } | null;
+};
+type Esito = "completo" | "parziale" | "di_piu" | "non_installato" | "non_preventivato";
+
+const n = (v: unknown) => Number(v ?? 0) || 0;
+const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const chiaveDi = (r: { materiale_id: number | null; descrizione: string | null }) => (r.materiale_id ? `m${r.materiale_id}` : `d${norm(r.descrizione)}`);
+const euro = (v: number) => v.toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+const qta = (v: number) => v.toLocaleString("it-IT", { maximumFractionDigits: 3 });
+const esitoDi = (v: Voce): Esito => {
+  if (!v.messo) return "non_installato";
+  if (!v.prev) return "non_preventivato";
+  if (v.messo.q < v.prev.q - 1e-9) return "parziale";
+  if (v.messo.q > v.prev.q + 1e-9) return "di_piu";
+  return "completo";
+};
+const ETICHETTE: Record<Esito, string> = {
+  completo: "Installato", parziale: "In parte", di_piu: "Messo di più", non_installato: "Non installato", non_preventivato: "Non preventivato",
+};
+
+export default function ConfrontaPreventivi() {
+  const { profilo, puo } = useAuth();
+  const [preventivi, setPreventivi] = useState<Prev[] | null>(null);
+  const [cerca, setCerca] = useState("");
+  const [scelto, setScelto] = useState<Prev | null>(null);
+  const [dati, setDati] = useState<{ righePrev: RigaPrev[]; rapporti: Rapp[]; righeRapp: RigaRapp[] } | null>(null);
+  const [errore, setErrore] = useState("");
+  const [filtro, setFiltro] = useState<Esito | "tutti">("tutti");
+  const [scheda, setScheda] = useState<{ sezione: string; valori: Record<string, unknown> } | null>(null);
+
+  useEffect(() => {
+    supabase.from("preventivi").select("id, data, numero, totale, imponibile, stato, ore_lavoro, numero_tecnici, tariffa_oraria, manodopera, cliente_id, cliente:clienti(nome)")
+      .is("eliminato_il", null).order("data", { ascending: false }).limit(1000)
+      .then(async ({ data, error }) => {
+        // Script 0068 non eseguito: senza le colonne della manodopera
+        if (error && /ore_lavoro|manodopera|numero_tecnici|tariffa_oraria/.test(error.message)) {
+          const r = await supabase.from("preventivi").select("id, data, numero, totale, imponibile, stato, cliente_id, cliente:clienti(nome)").is("eliminato_il", null).order("data", { ascending: false }).limit(1000);
+          return setPreventivi((r.data ?? []) as unknown as Prev[]);
+        }
+        if (error) setErrore(error.message);
+        setPreventivi((data ?? []) as unknown as Prev[]);
+      });
+  }, []);
+
+  // Preventivo scelto: le sue righe e i rapportini che lo citano in "Rif. Preventivo"
+  useEffect(() => {
+    if (!scelto) return;
+    setDati(null);
+    (async () => {
+      const rif = testoRiferimento(scelto).replace(/[%_]/g, "");
+      const [rp, ra] = await Promise.all([
+        supabase.from("righe_preventivo").select("materiale_id, descrizione, quantita, unita_misura, totale").eq("preventivo_id", scelto.id).order("ordine"),
+        supabase.from("rapporti").select("id, numero, data, totale_ore, imponibile, attivita, tecnico:tecnici(nome)").ilike("rif_preventivo", `%${rif}%`).is("eliminato_il", null).order("data"),
+      ]);
+      if (rp.error || ra.error) return setErrore((rp.error ?? ra.error)!.message);
+      const rapporti = (ra.data ?? []) as unknown as Rapp[];
+      const rr = rapporti.length
+        ? await supabase.from("righe_rapporto").select("rapporto_id, materiale_id, descrizione, quantita, unita_misura, totale").in("rapporto_id", rapporti.map((r) => r.id))
+        : { data: [], error: null };
+      if (rr.error) return setErrore(rr.error.message);
+      setDati({ righePrev: (rp.data ?? []) as RigaPrev[], rapporti, righeRapp: (rr.data ?? []) as RigaRapp[] });
+    })();
+  }, [scelto]);
+
+  const voci = useMemo(() => {
+    if (!dati) return [];
+    const m = new Map<string, Voce>();
+    for (const r of dati.righePrev) {
+      const k = chiaveDi(r);
+      const v = m.get(k) ?? { chiave: k, descrizione: String(r.descrizione ?? ""), um: String(r.unita_misura ?? ""), prev: null, messo: null };
+      v.prev = { q: (v.prev?.q ?? 0) + n(r.quantita), importo: (v.prev?.importo ?? 0) + n(r.totale) };
+      m.set(k, v);
+    }
+    for (const r of dati.righeRapp) {
+      // Ore, diritto di chiamata e simili non sono materiali
+      if (!r.materiale_id && /^(ore |diritto|trasferta|manodopera)/i.test(String(r.descrizione ?? ""))) continue;
+      const k = chiaveDi(r);
+      const v = m.get(k) ?? { chiave: k, descrizione: String(r.descrizione ?? ""), um: String(r.unita_misura ?? ""), prev: null, messo: null };
+      const messo = v.messo ?? { q: 0, importo: 0, rapportini: new Set<number>() };
+      messo.q += n(r.quantita); messo.importo += n(r.totale); messo.rapportini.add(r.rapporto_id);
+      v.messo = messo;
+      m.set(k, v);
+    }
+    const ordine: Esito[] = ["non_installato", "parziale", "di_piu", "completo", "non_preventivato"];
+    return [...m.values()].sort((a, b) => ordine.indexOf(esitoDi(a)) - ordine.indexOf(esitoDi(b)) || a.descrizione.localeCompare(b.descrizione));
+  }, [dati]);
+
+  const conta = useMemo(() => {
+    const c: Record<Esito, number> = { completo: 0, parziale: 0, di_piu: 0, non_installato: 0, non_preventivato: 0 };
+    for (const v of voci) c[esitoDi(v)]++;
+    return c;
+  }, [voci]);
+
+  const visibiliPrev = useMemo(() => {
+    const t = cerca.trim().toLowerCase();
+    return (preventivi ?? []).filter((p) => !t || [p.numero, p.cliente?.nome, dataIt(p.data)].some((x) => String(x ?? "").toLowerCase().includes(t))).slice(0, 80);
+  }, [preventivi, cerca]);
+
+  if (profilo?.ruolo !== "admin" && !puo("confronta_preventivi", "vedere")) return <p className="errore">Sezione riservata ai titolari e all'amministrazione.</p>;
+
+  const orePrev = scelto ? n(scelto.ore_lavoro) * (scelto.numero_tecnici == null ? 1 : n(scelto.numero_tecnici)) : 0;
+  const oreLavorate = (dati?.rapporti ?? []).reduce((t, r) => t + n(r.totale_ore), 0);
+  const perTecnico = new Map<string, number>();
+  for (const r of dati?.rapporti ?? []) perTecnico.set(r.tecnico?.nome ?? "—", (perTecnico.get(r.tecnico?.nome ?? "—") ?? 0) + n(r.totale_ore));
+  const importoPrevMat = voci.reduce((t, v) => t + (v.prev?.importo ?? 0), 0);
+  const importoMessoMat = voci.reduce((t, v) => t + (v.messo?.importo ?? 0), 0);
+  const importoRapporti = (dati?.rapporti ?? []).reduce((t, r) => t + n(r.imponibile), 0);
+  const numeroDi = new Map((dati?.rapporti ?? []).map((r) => [r.id, r]));
+  const apri = async (sezione: string, id: number) => {
+    const cfg = ARCHIVI[sezione];
+    const { data } = await supabase.from(cfg.tabella).select(cfg.select ?? "*").eq("id", id).single();
+    if (data) setScheda({ sezione, valori: data as unknown as Record<string, unknown> });
+  };
+
+  return (
+    <div className="pagina-confronta">
+      <div className="testata">
+        <h1><span className="icona-titolo"><ArrowLeftRight size={20} /></span>Confronta preventivi</h1>
+      </div>
+      {errore && <p className="errore">{errore}</p>}
+
+      {!scelto && (
+        <>
+          <p className="piccolo">Scegli un preventivo: si confronta con tutti i rapportini che lo hanno in <b>Rif. Preventivo</b>.</p>
+          <label className="cp-cerca"><Search size={16} /><input type="search" placeholder="Cerca oggetto, cliente, data…" value={cerca} onChange={(e) => setCerca(e.target.value)} autoFocus /></label>
+          {!preventivi && <p className="piccolo">Caricamento…</p>}
+          <div className="cp-elenco">
+            {visibiliPrev.map((p) => (
+              <button key={p.id} type="button" className="cp-voce" onClick={() => { setScelto(p); setFiltro("tutti"); }}>
+                <span className="cp-voce-testi"><b>{p.numero || "Preventivo"}</b><span className="piccolo">{dataIt(p.data)} · {p.cliente?.nome ?? "senza cliente"}{p.stato ? ` · ${p.stato}` : ""}</span></span>
+                <span className="cp-voce-totale">{euro(n(p.totale ?? p.imponibile))}</span>
+                <ChevronRight size={18} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {scelto && (
+        <>
+          <div className="cp-intestazione">
+            <div>
+              <b className="cp-titolo">{scelto.numero || "Preventivo"}</b>
+              <span className="piccolo">{scelto.cliente?.nome ?? "senza cliente"} · del {dataIt(scelto.data)} · totale {euro(n(scelto.totale ?? scelto.imponibile))}</span>
+            </div>
+            <span style={{ flex: 1 }} />
+            <button type="button" className="btn grigio piccolo-btn" onClick={() => apri("preventivi", scelto.id)}><ExternalLink size={14} /> Apri preventivo</button>
+            <button type="button" className="btn grigio piccolo-btn" onClick={() => { setScelto(null); setDati(null); }}><X size={14} /> Cambia</button>
+          </div>
+
+          {!dati && <p className="piccolo">Confronto in corso…</p>}
+          {dati && (
+            <>
+              <div className="cp-rapportini">
+                <span className="piccolo"><b>{dati.rapporti.length}</b> {dati.rapporti.length === 1 ? "rapportino collegato" : "rapportini collegati"}:</span>
+                {!dati.rapporti.length && <span className="piccolo">nessuno. Nei rapportini scegli questo preventivo in "Rif. Preventivo".</span>}
+                {dati.rapporti.map((r) => (
+                  <button key={r.id} type="button" className="cp-chip" title={r.attivita ?? ""} onClick={() => apri("rapporti", r.id)}>
+                    n. {r.numero ?? "?"} · {dataIt(r.data)} · {r.tecnico?.nome ?? "—"} · {qta(n(r.totale_ore))} h
+                  </button>
+                ))}
+              </div>
+
+              <div className="cp-riepilogo">
+                <div className="cp-tile"><span className="piccolo">Materiali</span>
+                  <b>{conta.completo} <small>installati</small></b>
+                  <span className="piccolo">{conta.parziale} in parte · {conta.non_installato} non installati · {conta.di_piu} messi di più</span></div>
+                <div className="cp-tile arancio"><span className="piccolo">Non preventivati</span><b>{conta.non_preventivato}</b><span className="piccolo">{euro(voci.filter((v) => !v.prev).reduce((t, v) => t + (v.messo?.importo ?? 0), 0))}</span></div>
+                <div className="cp-tile"><span className="piccolo"><Clock size={13} /> Ore</span>
+                  <b>{qta(oreLavorate)} <small>lavorate</small></b>
+                  <span className={`piccolo${orePrev && oreLavorate > orePrev ? " cp-oltre" : ""}`}>su {qta(orePrev)} preventivate{orePrev ? ` (${oreLavorate > orePrev ? "+" : ""}${qta(oreLavorate - orePrev)} h)` : ""}</span>
+                  {perTecnico.size > 0 && <span className="piccolo">{[...perTecnico].map(([t, h]) => `${t} ${qta(h)} h`).join(" · ")}</span>}</div>
+                <div className="cp-tile"><span className="piccolo">Importi materiali</span>
+                  <b>{euro(importoMessoMat)} <small>messi</small></b>
+                  <span className="piccolo">su {euro(importoPrevMat)} preventivati · rapportini in tutto {euro(importoRapporti)}</span></div>
+              </div>
+
+              <div className="sc-rapidi cp-filtri">
+                {(["tutti", "non_installato", "parziale", "di_piu", "completo", "non_preventivato"] as const).map((f) => (
+                  <button key={f} type="button" className={`sc-filtro${filtro === f ? " attivo" : ""}`} onClick={() => setFiltro(f)}>
+                    {f === "tutti" ? `Tutti (${voci.length})` : `${ETICHETTE[f]} (${conta[f]})`}
+                  </button>
+                ))}
+              </div>
+
+              <div className="cp-tabella">
+                <div className="cp-riga cp-titoli">
+                  <div className="cp-lato">PREVENTIVO</div>
+                  <div className="cp-esito" />
+                  <div className="cp-lato">REALMENTE MESSO NEI RAPPORTINI</div>
+                </div>
+                {voci.filter((v) => filtro === "tutti" || esitoDi(v) === filtro).map((v) => {
+                  const e = esitoDi(v);
+                  return (
+                    <div key={v.chiave} className={`cp-riga esito-${e}`}>
+                      <div className="cp-lato">
+                        {v.prev ? <>
+                          <span className="cp-descr">{v.descrizione}</span>
+                          <span className="cp-num"><b>{qta(v.prev.q)}</b> {v.um}</span>
+                          <span className="cp-num piccolo">{euro(v.prev.importo)}</span>
+                        </> : <span className="piccolo cp-vuoto">non nel preventivo</span>}
+                      </div>
+                      <div className="cp-esito"><span className={`cp-badge ${e}`}>{e === "completo" && <CheckCircle2 size={12} />} {ETICHETTE[e]}</span></div>
+                      <div className="cp-lato">
+                        {v.messo ? <>
+                          <span className="cp-descr">{v.descrizione}
+                            <span className="piccolo cp-dove">{[...v.messo.rapportini].map((id) => `n. ${numeroDi.get(id)?.numero ?? "?"}`).join(", ")}</span></span>
+                          <span className="cp-num"><b>{qta(v.messo.q)}</b> {v.um}</span>
+                          <span className="cp-num piccolo">{euro(v.messo.importo)}</span>
+                        </> : <span className="piccolo cp-vuoto">non installato</span>}
+                      </div>
+                    </div>
+                  );
+                })}
+                {!voci.length && <p className="vuoto-linguetta">Né il preventivo né i rapportini hanno materiali.</p>}
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      {scheda && (
+        <Scheda cfg={ARCHIVI[scheda.sezione]} valori={scheda.valori} cartelle={[]} nelCestino={false}
+          onChiudi={() => setScheda(null)}
+          onSalvato={() => { setScheda(null); if (scelto) setScelto({ ...scelto }); }}
+          onElimina={() => alert(`Per eliminare apri il documento dalla sezione ${ARCHIVI[scheda.sezione].titolo}`)}
+          onSposta={() => alert(`Per spostarlo apri il documento dalla sezione ${ARCHIVI[scheda.sezione].titolo}`)} />
+      )}
+    </div>
+  );
+}

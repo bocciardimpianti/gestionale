@@ -19,6 +19,7 @@ import PaginaArchivio from "./pages/PaginaArchivio";
 import { ARCHIVI } from "./archivi";
 import Agenda from "./pages/Agenda";
 import ContiClienti from "./pages/ContiClienti";
+import ConfrontaPreventivi from "./pages/ConfrontaPreventivi";
 import { seguiTastiera } from "./telefono";
 import "./styles.css";
 import CercaOvunque from "./pages/CercaOvunque";
@@ -103,6 +104,7 @@ function PaginaSezione() {
   if (ARCHIVI[chiave]) return <PaginaArchivio key={chiave} cfg={ARCHIVI[chiave]} />;
   if (chiave === "agenda") return <Agenda />;
   if (chiave === "conti_clienti") return <ContiClienti />;
+  if (chiave === "confronta_preventivi") return <ConfrontaPreventivi />;
   if (chiave === "preventivi_fornitori") return <ElencoProgetti key={chiave} preventivi />;
   if (chiave === "progetti_documenti") return <ElencoProgetti key={chiave} preventivi={false} />;
   return (

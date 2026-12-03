@@ -2670,3 +2670,53 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .sp-barra label { flex-direction: row !important; align-items: center; gap: 6px; }
 .sp-barra .sp-cerca input { min-height: 36px; }
 .sp-spunta { width: 20px; height: 20px; margin: 0; flex: none; cursor: pointer; }
+
+/* Confronta preventivi: schermo diviso preventivo | realmente messo */
+.pagina-confronta { display: flex; flex-direction: column; gap: 10px; }
+.cp-cerca { display: flex; flex-direction: row !important; align-items: center; gap: 8px; border: 1px solid var(--bordo, #cfd4da); border-radius: 8px; padding: 0 10px; background: #fff; max-width: 560px; }
+.cp-cerca input { flex: 1; border: none; outline: none; height: 40px; background: transparent; }
+.cp-elenco { display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
+.cp-voce { display: flex; align-items: center; gap: 10px; text-align: left; background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 8px; padding: 9px 12px; color: inherit; }
+.cp-voce:hover { border-color: var(--ottanio, #1d7f8c); }
+.cp-voce-testi { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.cp-voce-totale { font-weight: 700; white-space: nowrap; }
+.cp-intestazione { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 10px; padding: 10px 14px; }
+.cp-intestazione > div { display: flex; flex-direction: column; }
+.cp-titolo { font-size: 17px; }
+.cp-rapportini { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cp-chip { border: 1px solid #c9dfe3; background: #eef7f8; border-radius: 14px; padding: 3px 10px; font-size: 12px; color: #123b45; }
+.cp-riepilogo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cp-tile { background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 10px; padding: 9px 12px; display: flex; flex-direction: column; gap: 2px; }
+.cp-tile b { font-size: 20px; }
+.cp-tile b small { font-size: 12px; font-weight: 500; color: var(--tenue, #6f7680); }
+.cp-tile.arancio { background: #fff6ec; border-color: #f3c592; }
+.cp-oltre { color: #c0392b; font-weight: 600; }
+.cp-tabella { background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 10px; overflow: hidden; }
+.cp-riga { display: grid; grid-template-columns: minmax(0, 1fr) 118px minmax(0, 1fr); border-top: 1px solid #eef0f2; }
+.cp-riga.cp-titoli { border-top: 0; background: #123b45; color: #fff; font-weight: 700; font-size: 12px; letter-spacing: .4px; }
+.cp-riga.cp-titoli .cp-lato { padding: 8px 12px; display: block; }
+.cp-lato { display: grid; grid-template-columns: minmax(0, 1fr) auto 86px; gap: 8px; align-items: center; padding: 7px 12px; font-size: 13px; }
+.cp-lato:first-child { border-right: 1px solid #eef0f2; }
+.cp-lato:last-child { border-left: 1px solid #eef0f2; }
+.cp-descr { display: flex; flex-direction: column; min-width: 0; }
+.cp-dove { color: var(--tenue, #6f7680); }
+.cp-num { text-align: right; white-space: nowrap; }
+.cp-vuoto { grid-column: 1 / -1; color: #b0b6bc; font-style: italic; }
+.cp-esito { display: grid; place-items: center; padding: 4px; }
+.cp-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+.cp-badge.completo { background: #e3f4e8; color: #1f7a3c; }
+.cp-badge.parziale { background: #fff3cd; color: #8a6100; }
+.cp-badge.di_piu { background: #e7effd; color: #2856b3; }
+.cp-badge.non_installato { background: #fde5e3; color: #b0302a; }
+.cp-badge.non_preventivato { background: #ffe9d6; color: #b35b12; }
+.cp-riga.esito-non_installato .cp-lato:first-child { background: #fff6f5; }
+.cp-riga.esito-non_preventivato .cp-lato:last-child { background: #fff8f0; }
+@media (max-width: 760px) {
+  .cp-riepilogo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cp-riga { grid-template-columns: 1fr; }
+  .cp-riga.cp-titoli { display: none; }
+  .cp-esito { place-items: start; padding: 6px 12px 0; }
+  .cp-riga .cp-esito { order: -1; }
+  .cp-lato:first-child::before { content: "Preventivo"; font-size: 11px; color: var(--tenue, #6f7680); grid-column: 1 / -1; }
+  .cp-lato:last-child::before { content: "Messo"; font-size: 11px; color: var(--tenue, #6f7680); grid-column: 1 / -1; }
+}
