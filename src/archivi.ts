@@ -620,6 +620,16 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "gas_kg", etichetta: "Gas aggiunto (kg)", tipo: "numero", larghezza: 1, mostraSe: (d) => d.categoria === "Clima" },
       // Allarmi e automatismi
       { chiave: "componenti", etichetta: "Componenti installati", tipo: "area", larghezza: 4, mostraSe: (d) => ["Allarmi", "Automatismi", "TVCC"].includes(String(d.categoria)) },
+      // Fotovoltaico (script 0076)
+      { chiave: "_titolo_fv", etichetta: "Impianto fotovoltaico", tipo: "titolo", mostraSe: (d) => d.categoria === "Fotovoltaico" },
+      { chiave: "fv_pannelli", etichetta: "Pannelli (codice e modello)", tipo: "area", larghezza: 4, mostraSe: (d) => d.categoria === "Fotovoltaico" },
+      { chiave: "fv_numero_pannelli", etichetta: "Numero pannelli", tipo: "numero", larghezza: 1, mostraSe: (d) => d.categoria === "Fotovoltaico" },
+      { chiave: "fv_potenza_kwp", etichetta: "Potenza (kWp)", tipo: "numero", larghezza: 1, mostraSe: (d) => d.categoria === "Fotovoltaico" },
+      { chiave: "fv_numero_batterie", etichetta: "Numero batterie", tipo: "numero", larghezza: 1, mostraSe: (d) => d.categoria === "Fotovoltaico", finisciRiga: true },
+      { chiave: "fv_inverter", etichetta: "Inverter (tipo e modello)", tipo: "area", larghezza: 2, mostraSe: (d) => d.categoria === "Fotovoltaico" },
+      { chiave: "fv_batterie", etichetta: "Batterie (modello)", tipo: "area", larghezza: 2, mostraSe: (d) => d.categoria === "Fotovoltaico" },
+      { chiave: "fv_ottimizzatori", etichetta: "Ottimizzatori", tipo: "area", larghezza: 2, mostraSe: (d) => d.categoria === "Fotovoltaico" },
+      { chiave: "fv_matricole", etichetta: "Numeri di serie (pannelli, inverter, batterie)", tipo: "area", larghezza: 2, mostraSe: (d) => d.categoria === "Fotovoltaico" },
     ],
   },
   rapporti: {

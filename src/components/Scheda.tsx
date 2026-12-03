@@ -542,7 +542,15 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     const id = risposta.data.id;
     // Impianti del cliente catalogati dai materiali (Clima, Caldaie, Allarmi, Automatismi, TVCC; script 0046-0047)
     if (cfg.sezione === "rapporti") {
-      const trovati = impiantiDaRapportino(righe, { ...dati, ...record });
+      // Codice del fornitore/produttore dei materiali (es. codice dei pannelli fotovoltaici negli impianti)
+      const ids = [...new Set(righe.map((r) => Number(r.materiale_id)).filter(Boolean))];
+      const codici = new Map<number, string>();
+      if (ids.length) {
+        const { data: mc } = await supabase.from("materiali").select("*").in("id", ids);
+        for (const m of mc ?? []) codici.set(Number(m.id), String(m.codice_produttore || m.codice_fornitore1 || ""));
+      }
+      const conCodici = righe.map((r) => ({ ...r, codice_fornitore: codici.get(Number(r.materiale_id)) || null }));
+      const trovati = impiantiDaRapportino(conCodici, { ...dati, ...record });
       // Correzioni fatte a mano nella linguetta Materiali degli impianti (script 0048)
       const correzioni = trovati.length ? await leggiCorrezioni() : [];
       for (const imp of trovati) {

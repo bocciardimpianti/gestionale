@@ -11,6 +11,7 @@ export const CATEGORIE_IMPIANTI = [
   { nome: "Allarmi", icona: "🚨", colore: "#e57373" },
   { nome: "Automatismi", icona: "🚧", colore: "#ffca28" },
   { nome: "TVCC", icona: "📹", colore: "#7986cb" },
+  { nome: "Fotovoltaico", icona: "☀️", colore: "#ffd54f" },
 ] as const;
 
 export const TIPI_IMPIANTO_TERMICO = [
@@ -18,7 +19,7 @@ export const TIPI_IMPIANTO_TERMICO = [
   "Termosifoni misti", "Misto (radiante + termosifoni)", "Ventilconvettori",
 ];
 
-type Riga = { descrizione?: unknown; quantita?: unknown; unita_misura?: unknown; materiale_id?: unknown };
+type Riga = { descrizione?: unknown; quantita?: unknown; unita_misura?: unknown; materiale_id?: unknown; codice_fornitore?: unknown };
 const d = (r: Riga) => String(r.descrizione ?? "").trim();
 const q = (r: Riga) => Number(r.quantita) || 1;
 const fmt = (n: number) => (Math.round(n * 100) / 100).toLocaleString("it-IT");
@@ -118,6 +119,30 @@ const COMPONENTI_ALLARME = /centrale|sensor|rilevator\w* (volumetric|infrarossi|
 const AUTOMATISMO = /motoriduttore|motore .*(cancell|serrand|scorrev|battent|bascul|garage)|automazione|kit .*(cancell|scorrev|battent|bascul|serrand)|operatore .*(cancell|battent|scorrev)|barriera (stradale|automatica)|attuatore .*(cancell|battent)/i;
 const COMPONENTI_AUTOMATISMO = /motor|automazione|kit .*(cancell|scorrev|battent|bascul)|fotocellul|lampeggiant|selettore|telecomand|trasmettitor|ricevent|centrale .*(comando|cancell|motor)|cremaglier|elettroserratur|costa (sensibil|meccanic)|scheda .*(cancell|motor)|antenna .*(433|868)/i;
 
+// ---- Fotovoltaico ----
+// Pannelli: "MONO M10 Half TOPCon 610W 144 celle", "MODULO FOTOVOLTAICO 430W"… (non il solare termico)
+const PANNELLO_FV = /(pannell\w*|modul\w*) .*(fotovolt|\bfv\b|\bpv\b)|fotovoltaic\w* .*\d{3} ?wp?\b|\b(mono|poli)\w*\b.*\b\d{3} ?wp?\b|\btopcon\b|\bhalf[- ]?cut\b|\b\d{3} ?wp?\b.*\b(celle|cells|mono|topcon|bifacial)/i;
+const NON_PANNELLO_FV = /solare termico|collettor|staff|morsett|profil|zavorr|struttur|kit .*(fissag|montag)|connettor|cavo|ottimizzat|inverter|batteri|contributo|smaltiment/i;
+// Inverter fotovoltaici (non i climatizzatori "DC INVERTER")
+const INVERTER_FV = /inverter .*(fotovolt|ibrid|hybrid|di stringa|monofase|trifase|\bfv\b|\bpv\b)|\b(zcs|azzurro|fronius|solaredge|growatt|sungrow|goodwe|sofar|solis|huawei sun|sun2000|deye|solax|fimer|abb uno|sma sunny)\b|\bhyd ?\d|zzt-hyd|\bhyd\d{3,5}/i;
+const NON_INVERTER_FV = /\bmsz|\bmxz|split|unit[aà] (interna|esterna)|climatizz|condizionat|pompa di calore|\bpdc\b|meter|wifi|wi-fi|scheda|staff|cavo|batteri|\bbat\b|bat-|ottimizzat|quadro/i;
+const BATTERIA_FV = /batteri\w* .*(litio|lifepo|kwh|accumul|ibrid|fotovolt)|accumul\w* .*(kwh|litio|fotovolt)|\bzbt\d|\bbat-z|zzt-bat|pylontech|\bweco\b|\bbyd\b .*(hv|lv|batter)|dyness|\b\d+([.,]\d+)? ?kwh\b/i;
+const NON_BATTERIA_FV = /cavo|staff|supporto|fusibil|sezionat|centrale|allarm|sirena|\b12 ?v\b|ups|torcia|telecomand/i;
+const OTTIMIZZATORE_FV = /ottimizzat|\btigo\b|\bts4\b|optimi[sz]er/i;
+const MAT_FV = /fotovolt|\bfv\b|\bpv\b|stringh|quadro di campo|\bh1z2z2|morsett\w* .*(cent|later)|profilo allum|giunzione p\d|staffa .*regolabil|zavorr|\bmc4\b|meter|ddsu|sezionatore .*(dc|fotovolt)|scaricator\w* .*(dc|fotovolt)/i;
+const SERIALI = /SERIAL:?\s*([A-Z0-9][A-Z0-9-]{6,})/gi;
+const wattDi = (t: string) => Number(/\b(\d{3})\s?wp?\b/i.exec(t)?.[1] ?? 0);
+/** "10 × UPEIOR10H610MNDB – MONO M10 610W…": con il codice del fornitore/produttore quando c'è */
+function elencoConCodice(righe: Riga[]) {
+  const per = new Map<string, number>();
+  for (const r of righe) {
+    const codice = String(r.codice_fornitore ?? "").trim();
+    const t = codice && !d(r).toUpperCase().includes(codice.toUpperCase()) ? `${codice} – ${d(r)}` : d(r);
+    per.set(t, (per.get(t) ?? 0) + q(r));
+  }
+  return [...per.entries()].map(([t, n]) => `${fmt(n)} × ${t}`).join("; ");
+}
+
 export type ImpiantoRilevato = { categoria: string; dati: Record<string, unknown> };
 
 /** Impianti da catalogare per questo rapportino (uno per categoria trovata) */
@@ -190,6 +215,34 @@ export function impiantiDaRapportino(righe: Riga[], rapporto: Record<string, unk
       marca: marcaMateriale(d(principale)), modello: d(principale), anno,
       componenti: elenco(righe, MAT_TVCC) || null,
       materiali: materiali(righe, (t) => MAT_TVCC.test(t)),
+    } });
+  }
+  // Fotovoltaico: pannelli (codici, numero, potenza), inverter (tipo e modello), ottimizzatori, batterie (modello e numero)
+  const eFv = (t: string, si: RegExp, no: RegExp) => si.test(t) && !no.test(t);
+  const pannelli = righe.filter((r) => eFv(d(r), PANNELLO_FV, NON_PANNELLO_FV));
+  const inverter = righe.filter((r) => eFv(d(r), INVERTER_FV, NON_INVERTER_FV));
+  if (pannelli.length || inverter.length) {
+    const batterie = righe.filter((r) => eFv(d(r), BATTERIA_FV, NON_BATTERIA_FV));
+    const ottimizzatori = righe.filter((r) => OTTIMIZZATORE_FV.test(d(r)));
+    const nPannelli = pannelli.reduce((n, r) => n + q(r), 0);
+    const watt = pannelli.reduce((t, r) => t + wattDi(d(r)) * q(r), 0);
+    const principale = inverter[0] ?? pannelli[0];
+    const seriali = [...new Set(righe.flatMap((r) => [...d(r).matchAll(SERIALI)].map((m) => m[1])).filter((x) => !/^HTTPS?/i.test(x)))];
+    const kwp = watt ? Math.round(watt) / 1000 : null;
+    out.push({ categoria: "Fotovoltaico", dati: {
+      tipo_impianto: batterie.length ? "Fotovoltaico con accumulo" : "Fotovoltaico",
+      impianto: `Fotovoltaico${kwp ? ` ${fmt(kwp)} kWp` : ""}${batterie.length ? " + accumulo" : ""}`,
+      marca: marcaMateriale(d(principale)), modello: inverter[0] ? d(inverter[0]) : d(pannelli[0]), anno,
+      fv_pannelli: elencoConCodice(pannelli) || null,
+      fv_numero_pannelli: nPannelli || null,
+      fv_potenza_kwp: kwp,
+      fv_inverter: elencoConCodice(inverter) || null,
+      fv_ottimizzatori: elencoConCodice(ottimizzatori) || null,
+      fv_batterie: elencoConCodice(batterie) || null,
+      fv_numero_batterie: batterie.reduce((n, r) => n + q(r), 0) || null,
+      fv_matricole: seriali.length ? seriali.join(", ") : null,
+      materiali: materiali(righe, (t) => eFv(t, PANNELLO_FV, NON_PANNELLO_FV) || eFv(t, INVERTER_FV, NON_INVERTER_FV) || eFv(t, BATTERIA_FV, NON_BATTERIA_FV)
+        || OTTIMIZZATORE_FV.test(t) || MAT_FV.test(t)),
     } });
   }
   // Il materiale principale (caldaia, unità esterna, centrale, motore, registratore…) è sempre tra i materiali allegati
