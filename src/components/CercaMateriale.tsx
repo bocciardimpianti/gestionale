@@ -67,16 +67,21 @@ function numeroOk(valore: unknown, filtro: string): boolean {
 // Schermo touch senza mouse (telefono o tablet, anche in orizzontale)
 const schermoTouch = () => window.matchMedia("(pointer: coarse)").matches && !window.matchMedia("(pointer: fine)").matches;
 
-export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, testoIniziale = "", titolo = "Aggiungi materiali", chiediQuantita = false }: {
+export type VoceDescrittiva = { descrizione: string; quantita: number; unita: string; prezzo: number };
+export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, onVoceDescrittiva, testoIniziale = "", titolo = "Aggiungi materiali", chiediQuantita = false }: {
   onChiudi: () => void;
   onScegli: (m: Materiale, quantita?: number) => void;
   // Scegliendo un materiale chiede subito la quantità, poi lo aggiunge e lascia aperta la ricerca per aggiungerne altri
   chiediQuantita?: boolean;
   onRigaVuota?: () => void;
+  // Voce scritta a mano che vale solo per il documento (es. preventivo): non è un materiale di magazzino
+  onVoceDescrittiva?: (v: VoceDescrittiva) => void;
   testoIniziale?: string;
   titolo?: string;
 }) {
   const [materiali, setMateriali] = useState<Materiale[] | null>(inMemoria);
+  const [voce, setVoce] = useState<{ descrizione: string; quantita: string; unita: string; prezzo: string } | null>(null);
+  const [voceAggiunta, setVoceAggiunta] = useState("");
   const [testo, setTesto] = useState(testoIniziale);
   const [filtri, setFiltri] = useState<Filtri>(FILTRI_VUOTI);
   const [soloConFoto, setSoloConFoto] = useState(false);
@@ -376,6 +381,11 @@ export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, testoI
               Riga libera
             </button>
           )}
+          {onVoceDescrittiva && (
+            <button type="button" className="btn verde" title="Voce scritta da te che vale solo per questo preventivo: non va in magazzino"
+              onClick={() => { setVoceAggiunta(""); setVoce({ descrizione: testo.trim(), quantita: "1", unita: "Pz", prezzo: "" }); }}>✎ Voce solo per questo preventivo</button>
+          )}
+          {voceAggiunta && <span className="piccolo ok">Aggiunta: {voceAggiunta}</span>}
           <span className="ok" style={{ flex: 1, padding: "0 10px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {aggiunti.length ? `Aggiunti ${aggiunti.length}: ${aggiunti.slice(-3).join(", ")}` : ""}
           </span>
@@ -401,6 +411,34 @@ export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, testoI
               <button type="button" className="btn grigio" onClick={() => setPerQuantita(null)}>Annulla</button>
               <span style={{ flex: 1 }} />
               <button type="submit" className="btn blu" disabled={!(Number(quantita.replace(",", ".")) > 0)}>Aggiungi</button>
+            </div>
+          </form>
+        </div>
+      )}
+      {voce && onVoceDescrittiva && (
+        <div className="velo chiedi-quantita-velo" onMouseDown={(e) => { e.stopPropagation(); setVoce(null); }}>
+          <form className="finestra chiedi-quantita voce-descrittiva" onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => {
+            e.preventDefault();
+            const num = (t: string) => Number(t.replace(/\./g, "").replace(",", ".")) || 0;
+            if (!voce.descrizione.trim()) return;
+            onVoceDescrittiva({ descrizione: voce.descrizione.trim(), quantita: num(voce.quantita) || 1, unita: voce.unita.trim() || "Pz", prezzo: num(voce.prezzo) });
+            setVoceAggiunta(voce.descrizione.trim());
+            setVoce(null);
+          }}>
+            <div className="finestra-titolo">Voce solo per questo preventivo<button type="button" className="chiudi" onClick={() => setVoce(null)}>×</button></div>
+            <div className="finestra-corpo">
+              <p className="piccolo">Una voce scritta da te (es. "Smontaggio vecchio impianto", "Opere murarie"): compare solo in questo preventivo, non va nel magazzino né negli altri documenti.</p>
+              <label>Descrizione<textarea autoFocus rows={3} value={voce.descrizione} onChange={(e) => setVoce({ ...voce, descrizione: e.target.value })} /></label>
+              <div className="voce-riga">
+                <label>Quantità<input type="text" inputMode="decimal" value={voce.quantita} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setVoce({ ...voce, quantita: e.target.value.replace(/[^0-9.,]/g, "") })} /></label>
+                <label>U.M.<input type="text" value={voce.unita} onChange={(e) => setVoce({ ...voce, unita: e.target.value })} /></label>
+                <label>Prezzo € (al cliente)<input type="text" inputMode="decimal" placeholder="0,00" value={voce.prezzo} onChange={(e) => setVoce({ ...voce, prezzo: e.target.value.replace(/[^0-9.,]/g, "") })} /></label>
+              </div>
+            </div>
+            <div className="finestra-piede">
+              <button type="button" className="btn grigio" onClick={() => setVoce(null)}>Annulla</button>
+              <span style={{ flex: 1 }} />
+              <button type="submit" className="btn blu" disabled={!voce.descrizione.trim()}>Aggiungi al preventivo</button>
             </div>
           </form>
         </div>

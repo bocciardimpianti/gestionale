@@ -26,13 +26,15 @@ const costoDi = (tabella: TabellaRighe, r: Riga) =>
 export async function mettiInMagazzino(tabella: TabellaRighe, filtro: { campo: string; valori: number[] }, fornitore?: string | null) {
   if (!filtro.valori.length) return { righe: 0, creati: 0, trovati: 0 };
   const campi = tabella === "righe_ddt_acquisto" ? "id, descrizione, unita_misura, costo, sconto, codice_originale, codice_barre"
-    : tabella === "righe_preventivo" ? "id, descrizione, unita_misura, prezzo_base, codice_barre" : "id, descrizione, unita_misura, prezzo, codice_barre";
+    : tabella === "righe_preventivo" ? "id, descrizione, unita_misura, prezzo_base, codice_barre, solo_preventivo" : "id, descrizione, unita_misura, prezzo, codice_barre";
   const leggi = (sel: string) => supabase.from(tabella).select(sel).in(filtro.campo, filtro.valori).is("materiale_id", null) as unknown as Promise<{ data: unknown[] | null; error: { message: string } | null }>;
   let { data, error } = await leggi(campi);
   if (error && /codice_originale/.test(error.message)) ({ data, error } = await leggi(campi.replace(", codice_originale", "")));
+  if (error && /solo_preventivo/.test(error.message)) ({ data, error } = await leggi(campi.replace(", solo_preventivo", "")));
   if (error) throw new Error(error.message);
   // Ore, diritto di chiamata e simili non sono materiali
-  const righe = ((data ?? []) as unknown as Riga[]).filter((r) => norm(r.descrizione) && !/^(ore |diritto|trasferta|manodopera|contributo)/i.test(String(r.descrizione)));
+  // Le voci "solo per questo preventivo" non vanno mai in magazzino
+  const righe = ((data ?? []) as unknown as (Riga & { solo_preventivo?: boolean })[]).filter((r) => !r.solo_preventivo && norm(r.descrizione) && !/^(ore |diritto|trasferta|manodopera|contributo)/i.test(String(r.descrizione)));
   if (!righe.length) return { righe: 0, creati: 0, trovati: 0 };
 
   const gruppi = new Map<string, Riga[]>();

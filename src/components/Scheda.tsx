@@ -513,7 +513,14 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         });
       if (daSalvare.length) {
         // defaultToNull: false → i campi che una riga non ha (es. "importata" nelle righe nuove) prendono il valore predefinito
-        const ins = await supabase.from(tabella).insert(daSalvare, { defaultToNull: false });
+        let ins = await supabase.from(tabella).insert(daSalvare, { defaultToNull: false });
+        // Colonna nuova delle righe non ancora creata su Supabase: si salva senza quel campo
+        for (let giro = 0; ins.error && giro < 5; giro++) {
+          const manca = /Could not find the '([^']+)' column/.exec(ins.error.message)?.[1];
+          if (!manca) break;
+          for (const r of daSalvare) delete r[manca];
+          ins = await supabase.from(tabella).insert(daSalvare, { defaultToNull: false });
+        }
         if (ins.error) return setStato("Errore: " + ins.error.message);
       }
       const idVecchie = (vecchie.data ?? []).map((r) => r.id as number);
@@ -956,7 +963,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
             </thead>
             <tbody>
               {righe.map((r, i) => (
-                <tr key={i} className={`${i === rigaSel ? "attiva" : ""}${spuntate.has(i) ? " spuntata" : ""}${r.non_approvato ? " non-approvata" : ""}${r.modificata_il ? " riga-modificata" : ""}`} onClick={() => setRigaSel(i)}
+                <tr key={i} className={`${i === rigaSel ? "attiva" : ""}${spuntate.has(i) ? " spuntata" : ""}${r.non_approvato ? " non-approvata" : ""}${r.modificata_il ? " riga-modificata" : ""}${r.solo_preventivo ? " solo-preventivo" : ""}`} onClick={() => setRigaSel(i)}
                   title={r.modificata_il ? `Materiale cambiato a mano il ${new Date(String(r.modificata_il)).toLocaleDateString("it-IT")}. ${String(r.modifica ?? "")}${r.codice_originale ? ` · codice fornitore ${String(r.codice_originale)}` : ""}` : undefined}>
                   <td className="indicatore-riga spunta-righe">{modificabile
                     ? <input type="checkbox" aria-label="Seleziona questo materiale" checked={spuntate.has(i)} onClick={(e) => e.stopPropagation()}
@@ -1378,7 +1385,10 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       {cercaMateriale && (
         <div onMouseDown={(e) => e.stopPropagation()}>
           <CercaMateriale chiediQuantita onChiudi={() => setCercaMateriale(false)}
-            onScegli={(m, q) => aggiungiRiga({ ...rigaDaMateriale(m), ...(q !== undefined ? { quantita: q } : {}) })} onRigaVuota={() => aggiungiRiga()} />
+            onScegli={(m, q) => aggiungiRiga({ ...rigaDaMateriale(m), ...(q !== undefined ? { quantita: q } : {}) })} onRigaVuota={() => aggiungiRiga()}
+            // Preventivi: voce descrittiva che vale solo per questo preventivo (non va in magazzino; script 0079)
+            onVoceDescrittiva={cfg.sezione === "preventivi" ? (v) => aggiungiRiga({ materiale_id: null, codice_barre: null, descrizione: v.descrizione, unita_misura: v.unita,
+              quantita: v.quantita, prezzo_base: v.prezzo, ricarico: 0, solo_preventivo: true }) : undefined} />
         </div>
       )}
       {sceltaPrev && (

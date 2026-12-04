@@ -21,7 +21,7 @@ type Prev = { id: number; data: string; numero: string | null; totale: number | 
   rapporti_confronto?: number[] | null };
 type Abbinamenti = Record<string, string | string[]>;
 const listaDi = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
-type RigaPrev = { materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
+type RigaPrev = { materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null; solo_preventivo?: boolean };
 type Rapp = { id: number; numero: number | null; data: string; totale_ore: number | null; imponibile: number | null; tecnico?: { nome: string } | null; attivita: string | null; rif_preventivo?: string | null; cliente?: { nome: string } | null; aMano?: boolean };
 type RigaRapp = { rapporto_id: number; materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
 
@@ -152,7 +152,7 @@ export default function ConfrontaPreventivi() {
     (async () => {
       // Rapportini che citano almeno uno dei preventivi (una ricerca per preventivo, senza doppioni)
       const [rp, ...ra] = await Promise.all([
-        supabase.from("righe_preventivo").select("materiale_id, descrizione, quantita, unita_misura, totale").in("preventivo_id", confronto.map((p) => p.id)).order("ordine"),
+        supabase.from("righe_preventivo").select("*").in("preventivo_id", confronto.map((p) => p.id)).order("ordine"),
         ...confronto.map((p) => supabase.from("rapporti").select("id, numero, data, totale_ore, imponibile, attivita, rif_preventivo, tecnico:tecnici(nome)")
           .ilike("rif_preventivo", `%${testoRiferimento(p).replace(/[%_]/g, "")}%`).is("eliminato_il", null)),
       ]);
@@ -179,7 +179,7 @@ export default function ConfrontaPreventivi() {
     if (!dati) return [];
     const m = new Map<string, Voce>();
     for (const r of dati.righePrev) {
-      if (eManodopera(r) || eGuadagno(r)) continue;
+      if (eManodopera(r) || eGuadagno(r) || r.solo_preventivo) continue;
       const k = chiaveDi(r);
       const v = m.get(k) ?? { chiave: k, descrizione: String(r.descrizione ?? ""), um: String(r.unita_misura ?? ""), prev: null, messo: null };
       v.prev = { q: (v.prev?.q ?? 0) + n(r.quantita), importo: (v.prev?.importo ?? 0) + n(r.totale) };
@@ -238,6 +238,8 @@ export default function ConfrontaPreventivi() {
   // Guadagno: voci di guadagno del preventivo e quanto è costato davvero il lavoro (materiali messi + ore lavorate)
   const vociGuadagno = (dati?.righePrev ?? []).filter(eGuadagno);
   const importoGuadagno = vociGuadagno.reduce((t, r) => t + n(r.totale), 0);
+  // Voci descrittive scritte solo per il preventivo (non si installano)
+  const importoDescrittive = (dati?.righePrev ?? []).filter((r) => r.solo_preventivo && !eGuadagno(r) && !eManodopera(r)).reduce((t, r) => t + n(r.totale), 0);
   const tariffa = (confronto ?? []).map((p) => n(p.tariffa_oraria)).find((x) => x > 0) ?? 0;
   const manodoperaRighePrev = (dati?.righePrev ?? []).filter(eManodopera).reduce((t, r) => t + n(r.totale), 0);
   const manodoperaPrev = (confronto ?? []).reduce((t, p) => t + n(p.ore_lavoro) * (p.numero_tecnici == null ? 1 : n(p.numero_tecnici)) * n(p.tariffa_oraria), 0) + manodoperaRighePrev;
@@ -329,7 +331,7 @@ export default function ConfrontaPreventivi() {
 
               <div className="cp-guadagno">
                 <div className="cp-g-voce"><span className="piccolo">Preventivato</span><b>{euro(totalePrev)}</b>
-                  <span className="piccolo">materiali {euro(importoPrevMat)} · manodopera {euro(manodoperaPrev)}{importoGuadagno ? ` · voci di guadagno ${euro(importoGuadagno)}` : ""}</span></div>
+                  <span className="piccolo">materiali {euro(importoPrevMat)} · manodopera {euro(manodoperaPrev)}{importoGuadagno ? ` · voci di guadagno ${euro(importoGuadagno)}` : ""}{importoDescrittive ? ` · voci descrittive ${euro(importoDescrittive)}` : ""}</span></div>
                 <div className="cp-g-voce"><span className="piccolo">Voci di guadagno</span><b>{euro(importoGuadagno)}</b>
                   <span className="piccolo">{vociGuadagno.length ? vociGuadagno.map((r) => r.descrizione).join(" · ") : "nessuna (materiale vario, perdite di tempo…)"}</span></div>
                 <div className="cp-g-voce"><span className="piccolo">Realmente arrivato</span><b>{euro(realmente)}</b>
