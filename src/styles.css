@@ -2743,3 +2743,8 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .cp-g-voce.rosso { background: #fdeceb; }
 .cp-g-voce.rosso b { color: #b0302a; }
 @media (max-width: 760px) { .cp-guadagno { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cp-chip { display: inline-flex; align-items: center; gap: 4px; }
+.cp-chip > button { border: none; background: none; padding: 0; color: inherit; font: inherit; }
+.cp-chip.a-mano { background: #f3eefc; border-color: #d4c6f1; }
+.cp-chip-togli { color: #8a6db8 !important; font-weight: 700; padding: 0 2px !important; }
+.cp-aggiungi { background: #fff; border-style: dashed; color: var(--ottanio, #1d7f8c); font-weight: 600; }

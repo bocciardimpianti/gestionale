@@ -16,11 +16,13 @@ type Prev = { id: number; data: string; numero: string | null; totale: number | 
   ore_lavoro: number | null; numero_tecnici: number | null; tariffa_oraria: number | null; manodopera?: number | null; cliente?: { nome: string } | null; cliente_id: number | null;
   // Materiale del preventivo → materiale simile messo nei rapportini, abbinati a mano (script 0075)
   // (uno o più materiali messi per lo stesso materiale del preventivo)
-  abbinamenti_confronto?: Abbinamenti | null };
+  abbinamenti_confronto?: Abbinamenti | null;
+  // Rapportini aggiunti a mano al confronto (es. vecchi interventi con un riferimento scritto in altro modo; script 0077)
+  rapporti_confronto?: number[] | null };
 type Abbinamenti = Record<string, string | string[]>;
 const listaDi = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
 type RigaPrev = { materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
-type Rapp = { id: number; numero: number | null; data: string; totale_ore: number | null; imponibile: number | null; tecnico?: { nome: string } | null; attivita: string | null };
+type Rapp = { id: number; numero: number | null; data: string; totale_ore: number | null; imponibile: number | null; tecnico?: { nome: string } | null; attivita: string | null; rif_preventivo?: string | null; cliente?: { nome: string } | null; aMano?: boolean };
 type RigaRapp = { rapporto_id: number; materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
 
 type Voce = {
@@ -95,6 +97,16 @@ export default function ConfrontaPreventivi() {
   const usati = useMemo(() => new Set(Object.values(abbinamenti).flatMap(listaDi)), [abbinamenti]);
   const abbinaA = (kPrev: string, kMesso: string) => { salvaAbbinamenti({ ...abbinamenti, [kPrev]: [...listaDi(abbinamenti[kPrev]), kMesso] }); setAbbina(null); };
   const [inCorso, setInCorso] = useState("");
+  // Rapportini aggiunti a mano (vecchi interventi): si salvano in ognuno dei preventivi a confronto
+  const [aggiungiRapp, setAggiungiRapp] = useState(false);
+  const manuali = useMemo(() => [...new Set((confronto ?? []).flatMap((p) => p.rapporti_confronto ?? []))], [confronto]);
+  const salvaRapportiAMano = async (ids: number[]) => {
+    const prev = (confronto ?? []).map((p) => p.id);
+    const { error } = await supabase.from("preventivi").update({ rapporti_confronto: ids }).in("id", prev);
+    if (error) return setErrore(/rapporti_confronto/.test(error.message) ? "Per aggiungere i vecchi interventi esegui su Supabase lo script 0077" : error.message);
+    setPreventivi((l) => (l ?? []).map((p) => (prev.includes(p.id) ? { ...p, rapporti_confronto: ids } : p)));
+    setConfronto((c) => (c ?? []).map((p) => ({ ...p, rapporti_confronto: ids })));
+  };
   // Materiali senza articolo di magazzino (preventivo e rapportini): diventano articoli, così il confronto è preciso
   const inMagazzino = async () => {
     if (!scelto || !dati) return;
@@ -141,13 +153,19 @@ export default function ConfrontaPreventivi() {
       // Rapportini che citano almeno uno dei preventivi (una ricerca per preventivo, senza doppioni)
       const [rp, ...ra] = await Promise.all([
         supabase.from("righe_preventivo").select("materiale_id, descrizione, quantita, unita_misura, totale").in("preventivo_id", confronto.map((p) => p.id)).order("ordine"),
-        ...confronto.map((p) => supabase.from("rapporti").select("id, numero, data, totale_ore, imponibile, attivita, tecnico:tecnici(nome)")
+        ...confronto.map((p) => supabase.from("rapporti").select("id, numero, data, totale_ore, imponibile, attivita, rif_preventivo, tecnico:tecnici(nome)")
           .ilike("rif_preventivo", `%${testoRiferimento(p).replace(/[%_]/g, "")}%`).is("eliminato_il", null)),
       ]);
       const errRa = ra.find((x) => x.error)?.error;
       if (rp.error || errRa) return setErrore((rp.error ?? errRa)!.message);
       const perId = new Map<number, Rapp>();
       for (const x of ra) for (const r of (x.data ?? []) as unknown as Rapp[]) perId.set(r.id, r);
+      // Più i rapportini aggiunti a mano (vecchi interventi)
+      const aMano = [...new Set(confronto.flatMap((p) => p.rapporti_confronto ?? []))].filter((id) => !perId.has(id));
+      if (aMano.length) {
+        const { data: extra } = await supabase.from("rapporti").select("id, numero, data, totale_ore, imponibile, attivita, rif_preventivo, tecnico:tecnici(nome)").in("id", aMano).is("eliminato_il", null);
+        for (const r of (extra ?? []) as unknown as Rapp[]) perId.set(r.id, { ...r, aMano: true });
+      }
       const rapporti = [...perId.values()].sort((a, b) => a.data.localeCompare(b.data));
       const rr = rapporti.length
         ? await supabase.from("righe_rapporto").select("rapporto_id, materiale_id, descrizione, quantita, unita_misura, totale").in("rapporto_id", rapporti.map((r) => r.id))
@@ -287,10 +305,12 @@ export default function ConfrontaPreventivi() {
                 <span className="piccolo"><b>{dati.rapporti.length}</b> {dati.rapporti.length === 1 ? "rapportino collegato" : "rapportini collegati"}:</span>
                 {!dati.rapporti.length && <span className="piccolo">nessuno. Nei rapportini scegli questo preventivo in "Rif. Preventivo".</span>}
                 {dati.rapporti.map((r) => (
-                  <button key={r.id} type="button" className="cp-chip" title={r.attivita ?? ""} onClick={() => apri("rapporti", r.id)}>
-                    n. {r.numero ?? "?"} · {dataIt(r.data)} · {r.tecnico?.nome ?? "—"} · {qta(oreDi(r))} h
-                  </button>
+                  <span key={r.id} className={`cp-chip${r.aMano ? " a-mano" : ""}`}>
+                    <button type="button" title={r.attivita ?? ""} onClick={() => apri("rapporti", r.id)}>n. {r.numero ?? "?"} · {dataIt(r.data)} · {r.tecnico?.nome ?? "—"} · {qta(oreDi(r))} h</button>
+                    {r.aMano && <button type="button" className="cp-chip-togli" title="Togli dal confronto" onClick={() => salvaRapportiAMano(manuali.filter((x) => x !== r.id))}>✕</button>}
+                  </span>
                 ))}
+                <button type="button" className="cp-chip cp-aggiungi" onClick={() => setAggiungiRapp(true)}>+ Aggiungi interventi</button>
               </div>
 
               <div className="cp-riepilogo">
@@ -376,6 +396,10 @@ export default function ConfrontaPreventivi() {
         </>
       )}
 
+      {aggiungiRapp && confronto && (
+        <AggiungiInterventi preventivi={confronto} giaCollegati={new Set((dati?.rapporti ?? []).filter((r) => !r.aMano).map((r) => r.id))} scelti={manuali}
+          onChiudi={() => setAggiungiRapp(false)} onConferma={(ids) => { setAggiungiRapp(false); salvaRapportiAMano(ids); }} />
+      )}
       {abbina && (
         <div className="velo" onMouseDown={() => setAbbina(null)}>
           <div className="finestra finestra-abbina" onMouseDown={(e) => e.stopPropagation()}>
@@ -425,6 +449,64 @@ export default function ConfrontaPreventivi() {
           onElimina={() => alert(`Per eliminare apri il documento dalla sezione ${ARCHIVI[scheda.sezione].titolo}`)}
           onSposta={() => alert(`Per spostarlo apri il documento dalla sezione ${ARCHIVI[scheda.sezione].titolo}`)} />
       )}
+    </div>
+  );
+}
+
+// Vecchi interventi da aggiungere al confronto: i rapportini dei clienti dei preventivi (prima quelli che nel
+// "Rif. Preventivo" hanno parole dell'oggetto del preventivo), con ricerca; se ne spuntano quanti servono.
+function AggiungiInterventi({ preventivi, giaCollegati, scelti, onChiudi, onConferma }: {
+  preventivi: Prev[]; giaCollegati: Set<number>; scelti: number[]; onChiudi: () => void; onConferma: (ids: number[]) => void;
+}) {
+  const [elenco, setElenco] = useState<Rapp[] | null>(null);
+  const [tutti, setTutti] = useState(false);
+  const [cerca, setCerca] = useState("");
+  const [spunte, setSpunte] = useState<Set<number>>(new Set(scelti));
+  const clienti = [...new Set(preventivi.map((p) => p.cliente_id).filter((x): x is number => !!x))];
+  // Parole dell'oggetto dei preventivi (es. "app", "b1"): servono a proporre prima i rapportini con quel riferimento
+  const parole = [...new Set(preventivi.flatMap((p) => norm(p.numero).split(" ")).filter((w) => w.length >= 2 && !["del", "di", "e", "il", "la"].includes(w)))];
+  const punti = (r: Rapp) => { const t = norm(`${r.rif_preventivo ?? ""} ${r.attivita ?? ""}`); return parole.filter((w) => t.includes(w)).length; };
+  useEffect(() => {
+    setElenco(null);
+    let q = supabase.from("rapporti").select("id, numero, data, totale_ore, imponibile, attivita, rif_preventivo, tecnico:tecnici(nome), cliente:clienti(nome)").is("eliminato_il", null).order("data", { ascending: false }).limit(tutti ? 400 : 500);
+    if (!tutti && clienti.length) q = q.in("cliente_id", clienti);
+    q.then(({ data }) => setElenco((data ?? []) as unknown as Rapp[]));
+  }, [tutti]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visibili = useMemo(() => {
+    const t = cerca.trim().toLowerCase();
+    return (elenco ?? []).filter((r) => !giaCollegati.has(r.id))
+      .filter((r) => !t || [r.numero, r.rif_preventivo, r.attivita, r.cliente?.nome, r.tecnico?.nome, dataIt(r.data)].some((x) => String(x ?? "").toLowerCase().includes(t)))
+      .sort((a, b) => punti(b) - punti(a) || b.data.localeCompare(a.data));
+  }, [elenco, cerca, giaCollegati]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spunta = (id: number) => setSpunte((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  return (
+    <div className="velo" onMouseDown={onChiudi}>
+      <div className="finestra finestra-scelta-preventivo" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="finestra-titolo">Aggiungi interventi al confronto<button type="button" className="chiudi" onClick={onChiudi}><X size={20} /></button></div>
+        <div className="finestra-corpo">
+          <p className="piccolo">Spunta i vecchi interventi che appartengono a questo lavoro. In cima quelli con un riferimento simile all'oggetto del preventivo{parole.length ? ` (${parole.join(", ")})` : ""}.</p>
+          <div className="sp-barra">
+            <label className="sp-cerca"><Search size={15} /><input type="search" placeholder="Cerca numero, riferimento, attività, tecnico…" value={cerca} onChange={(e) => setCerca(e.target.value)} /></label>
+            <label className="piccolo"><input type="checkbox" checked={tutti} onChange={(e) => setTutti(e.target.checked)} /> Tutti i clienti</label>
+          </div>
+          {!elenco && <p className="piccolo">Caricamento…</p>}
+          {elenco && !visibili.length && <p className="vuoto-linguetta">Nessun intervento{cerca ? " trovato" : ""}.</p>}
+          {visibili.slice(0, 200).map((r) => (
+            <button key={r.id} type="button" className={`cp-voce${spunte.has(r.id) ? " spuntato" : ""}`} onClick={() => spunta(r.id)}>
+              <input type="checkbox" className="sp-spunta" checked={spunte.has(r.id)} readOnly tabIndex={-1} />
+              <span className="cp-voce-testi"><b>n. {r.numero ?? "?"} · {dataIt(r.data)}{tutti && r.cliente?.nome ? ` · ${r.cliente.nome}` : ""}</b>
+                <span className="piccolo">{r.tecnico?.nome ?? "—"} · {qta(n(r.totale_ore))} h{r.rif_preventivo ? ` · rif.: ${r.rif_preventivo}` : ""}</span>
+                {r.attivita && <span className="piccolo sp-note">{r.attivita}</span>}</span>
+              {punti(r) > 0 && <span className="cp-sim simile">riferimento simile</span>}
+            </button>
+          ))}
+        </div>
+        <div className="finestra-piede">
+          <span className="piccolo">{spunte.size} {spunte.size === 1 ? "intervento aggiunto" : "interventi aggiunti"}</span><span style={{ flex: 1 }} />
+          <button type="button" className="btn grigio" onClick={onChiudi}>Chiudi</button>
+          <button type="button" className="btn blu" onClick={() => onConferma([...spunte])}>Conferma</button>
+        </div>
+      </div>
     </div>
   );
 }
