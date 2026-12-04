@@ -2748,3 +2748,18 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .cp-chip.a-mano { background: #f3eefc; border-color: #d4c6f1; }
 .cp-chip-togli { color: #8a6db8 !important; font-weight: 700; padding: 0 2px !important; }
 .cp-aggiungi { background: #fff; border-style: dashed; color: var(--ottanio, #1d7f8c); font-weight: 600; }
+
+/* Preventivi fornitori: cartelle per fornitore con i nuovi da vedere */
+.ep-cartelle { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.ep-cartella { position: relative; display: inline-flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 10px; padding: 8px 14px; color: inherit; font-size: 14px; }
+.ep-cartella.aperta { border-color: var(--ottanio, #1d7f8c); background: #eef7f8; box-shadow: 0 0 0 2px rgba(29,127,140,.15); }
+.ep-c-icona { font-size: 20px; }
+.ep-c-nome { font-weight: 700; }
+.ep-cartella .contatore { position: absolute; top: -7px; right: -7px; }
+.ep-nuovi { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #fff4e5; border: 1px solid #f5c07a; color: #7a4a00; border-radius: 10px; padding: 9px 14px; font-size: 14px; }
+.ep-file.nuovo { border-left: 4px solid #e8590c; background: #fffaf3; }
+.ep-tag-nuovo { display: inline-block; font-size: 10px; font-weight: 800; color: #fff; background: #e8590c; border-radius: 8px; padding: 1px 6px; margin-right: 6px; vertical-align: middle; }
+/* Barra in alto: avviso dei preventivi fornitori nuovi */
+.icone-alte .avviso-nuovi, .icone-alte > button.avviso-nuovi { display: inline-flex !important; flex-direction: row; align-items: center; gap: 6px; background: #fff4e5 !important; border: 1px solid #f5c07a !important; color: #7a4a00 !important; border-radius: 16px !important; padding: 4px 12px !important; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.avviso-pallino { width: 8px; height: 8px; border-radius: 50%; background: #e8590c; animation: richiama 1.6s infinite; }
+@media (max-width: 560px) { .icone-alte .avviso-nuovi { font-size: 0; gap: 4px; padding: 4px 8px !important; } .icone-alte .avviso-nuovi::after { content: attr(data-n); font-size: 13px; } }

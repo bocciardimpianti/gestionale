@@ -203,7 +203,18 @@ export async function smistaProgetti(avanzamento: (s: string) => void = () => {}
 }
 
 /** Apre un file in una nuova scheda del browser */
-export async function apriProgetto(x: Pick<ProgettoFile, "percorso">) {
+// Preventivi fornitori visti dall'utente (script 0078): numerino dei nuovi su cartelle, menu e barra in alto
+export const EVENTO_VISTI = "preventivi-visti";
+export async function segnaVisti(ids: number[]) {
+  if (!ids.length) return;
+  const { error } = await supabase.from("progetti_visti").upsert(ids.map((progetto_id) => ({ progetto_id })), { onConflict: "utente,progetto_id", ignoreDuplicates: true });
+  if (!error) window.dispatchEvent(new CustomEvent(EVENTO_VISTI));
+}
+export const NUOVO_PER_GIORNI = 30;
+export const eRecente = (creato: string) => Date.now() - new Date(creato).getTime() < NUOVO_PER_GIORNI * 24 * 3600 * 1000;
+
+export async function apriProgetto(x: Pick<ProgettoFile, "percorso"> & { id?: number }) {
+  if (x.id) segnaVisti([x.id]);
   const w = window.open("", "_blank");
   const { data, error } = await supabase.storage.from("progetti").createSignedUrl(x.percorso, 3600);
   if (error || !data) { w?.close(); return alert("File non trovato: " + (error?.message ?? "")); }

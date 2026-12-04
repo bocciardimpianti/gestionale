@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FileStack, FolderOpen, RefreshCw, Search } from "lucide-react";
 import { leggiTutto, supabase } from "../supabase";
 import { useAuth } from "../auth";
-import { apriProgetto, EVENTO_PROGETTI, iconaCategoria, PREVENTIVI_FORNITORI, senzaDoppioni, smistaProgetti, type ProgettoFile } from "../progettiClienti";
+import { apriProgetto, eRecente, EVENTO_PROGETTI, EVENTO_VISTI, iconaCategoria, PREVENTIVI_FORNITORI, segnaVisti, senzaDoppioni, smistaProgetti, type ProgettoFile } from "../progettiClienti";
 import { NOMI_CATEGORIE } from "../components/ProgettiCliente";
 import Autocompleta from "../components/Autocompleta";
 import MailProgetto from "../components/MailProgetto";
@@ -36,6 +36,17 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
   const [clienti, setClienti] = useState<{ id: number; nome: string }[]>([]);
   const [scelte, setScelte] = useState<Record<number, string>>({});
   const [inCorso, setInCorso] = useState(false);
+  // Preventivi fornitori: cartella del fornitore aperta ("" = tutte) e file già visti da me (script 0078)
+  const [cartella, setCartella] = useState("");
+  const [visti, setVisti] = useState<Set<number> | null>(null);
+  const caricaVisti = () => supabase.from("progetti_visti").select("progetto_id").then(({ data, error }) => setVisti(error ? null : new Set((data ?? []).map((v) => Number(v.progetto_id)))));
+  useEffect(() => {
+    if (!preventivi) return;
+    caricaVisti();
+    window.addEventListener(EVENTO_VISTI, caricaVisti);
+    return () => window.removeEventListener(EVENTO_VISTI, caricaVisti);
+  }, [preventivi]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nuovo = (x: Riga) => preventivi && !!visti && !visti.has(x.id) && eRecente(x.creato_il);
 
   const carica = async () => {
     const { data, error } = await supabase.from("progetti_file").select("*, cliente:clienti(nome)").neq("stato", "scartato").order("creato_il", { ascending: false }).limit(2000);
@@ -88,6 +99,14 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
     setInCorso(false);
   };
 
+  // Cartelle dei fornitori (tutti i file, non solo quelli filtrati) con quanti sono e quanti nuovi
+  const cartelle = useMemo(() => {
+    const m = new Map<string, { tot: number; nuovi: number }>();
+    for (const x of righe ?? []) { const g = fornitoreDi(x); const c = m.get(g) ?? { tot: 0, nuovi: 0 }; c.tot++; if (nuovo(x)) c.nuovi++; m.set(g, c); }
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [righe, visti]); // eslint-disable-line react-hooks/exhaustive-deps
+  const totNuovi = cartelle.reduce((t, [, c]) => t + c.nuovi, 0);
+  const gruppiVisibili = preventivi && cartella ? gruppi.filter(([g]) => g === cartella) : gruppi;
   const quanti = (f: Filtro) => (righe ?? []).filter((x) => f === "tutti" || (f === "assegnati") === assegnato(x)).length;
   return (
     <div className="pagina-progetti">
@@ -103,6 +122,27 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
       <p className="piccolo">{preventivi
         ? "Le offerte e i preventivi mandati per mail dai fornitori (Palagini, CLLAT, MEF…), raggruppati per fornitore. Quelli con il cliente riconosciuto sono anche nella sua scheda → \"Preventivi da fornitori\"."
         : "Progetti, schede tecniche, brochure e documenti (cartella Drive \"Progetti clienti\" e mail), raggruppati per argomento. Quelli assegnati sono anche nella scheda del cliente → \"Progetti e schede\"."}</p>
+      {preventivi && totNuovi > 0 && (
+        <div className="ep-nuovi">
+          <span>🔔 Hai <b>{totNuovi}</b> {totNuovi === 1 ? "preventivo nuovo" : "preventivi nuovi"} non ancora {totNuovi === 1 ? "visto" : "visti"}</span>
+          <button type="button" className="link" onClick={() => segnaVisti((righe ?? []).filter((x) => nuovo(x) && (!cartella || fornitoreDi(x) === cartella)).map((x) => x.id))}>
+            Segna {cartella ? `quelli di ${cartella}` : "tutti"} come visti</button>
+        </div>
+      )}
+      {preventivi && cartelle.length > 0 && (
+        <div className="ep-cartelle">
+          <button type="button" className={`ep-cartella${!cartella ? " aperta" : ""}`} onClick={() => setCartella("")}>
+            <span className="ep-c-icona">🗂️</span><span className="ep-c-nome">Tutti</span><span className="piccolo">{righe?.length ?? 0}</span>
+            {totNuovi > 0 && <span className="contatore">{totNuovi}</span>}
+          </button>
+          {cartelle.map(([g, c]) => (
+            <button key={g} type="button" className={`ep-cartella${cartella === g ? " aperta" : ""}`} onClick={() => setCartella(cartella === g ? "" : g)}>
+              <span className="ep-c-icona">{cartella === g ? "📂" : "📁"}</span><span className="ep-c-nome">{g}</span><span className="piccolo">{c.tot}</span>
+              {c.nuovi > 0 && <span className="contatore" title={`${c.nuovi} da vedere`}>{c.nuovi}</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="sc-rapidi">
         {(["tutti", "da_smistare", "assegnati"] as Filtro[]).map((f) => (
           <button key={f} className={`sc-filtro${filtro === f ? " attivo" : ""}`} onClick={() => setFiltro(f)}>
@@ -114,15 +154,16 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
       {stato && <p className={stato.startsWith("Errore") ? "errore" : "ok"}>{stato}</p>}
       {!righe && !errore && <p className="piccolo">Caricamento…</p>}
       {righe && !visibili.length && <p className="vuoto-linguetta">Nessun file{cerca ? " trovato" : ""}.</p>}
-      {gruppi.map(([g, lista]) => (
+      {gruppiVisibili.map(([g, lista]) => (
         <div key={g} className="pc-cartella ep-gruppo">
           <div className="pc-testa ep-testa"><span className="pc-icona">{preventivi ? "🏷️" : iconaCategoria(g)}</span> <b>{g}</b> <span className="piccolo">({lista.length})</span></div>
           {lista.map((x) => (
-            <div key={x.id} className={`ep-file${assegnato(x) ? "" : " senza-cliente"}`}>
+            <div key={x.id} className={`ep-file${assegnato(x) ? "" : " senza-cliente"}${nuovo(x) ? " nuovo" : ""}`}
+              onClickCapture={(e) => { if (nuovo(x) && (e.target as HTMLElement).closest("button")) segnaVisti([x.id]); }}>
               {/* Riga 1: nome del file a sinistra, cliente sempre allineato a destra */}
               <div className="ep-riga1">
                 <span className="ep-nome">
-                  <button type="button" className="link pc-nome" title="Apri il file" onClick={() => apriProgetto(x)}>{preventivi ? titoloSenzaFornitore(x) : x.nome_file}</button>
+                  <button type="button" className="link pc-nome" title="Apri il file" onClick={() => apriProgetto(x)}>{nuovo(x) && <span className="ep-tag-nuovo">NUOVO</span>}{preventivi ? titoloSenzaFornitore(x) : x.nome_file}</button>
                   <span className="piccolo">{new Date(x.creato_il).toLocaleDateString("it-IT")}{x.mail?.oggetto && !preventivi ? ` · mail: ${x.mail.oggetto}` : ""}{!assegnato(x) && x.motivo ? ` · ${x.motivo}` : ""}</span>
                 </span>
                 <span className={`ep-cliente${assegnato(x) ? "" : " nessuno"}`}>{assegnato(x) ? `👤 ${x.cliente?.nome}` : "senza cliente"}</span>

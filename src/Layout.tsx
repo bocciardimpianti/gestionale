@@ -16,7 +16,7 @@ import UscitaBackup from "./components/UscitaBackup";
 import PulsanteVoce from "./components/PulsanteVoce";
 import { controllaConti, ricollegaNotifiche } from "./notifiche";
 import { importaDdtInArrivo } from "./ddtAutomatici";
-import { smistaProgetti } from "./progettiClienti";
+import { EVENTO_PROGETTI, EVENTO_VISTI, smistaProgetti } from "./progettiClienti";
 import { EVENTO_BOZZA, leggiBozza } from "./bozzaPreventivo";
 import { useIndietroChiude } from "./telefono";
 import NuovaVersione from "./components/NuovaVersione";
@@ -166,6 +166,19 @@ export default function Layout({ children }: { children: ReactNode }) {
     const t = setInterval(conta, 120_000);
     return () => { attivo = false; clearInterval(t); };
   }, [vedeRichieste, percorsoAttuale]);
+  // Preventivi dei fornitori non ancora visti da me (script 0078): numerino nel menu e avviso in alto
+  const [preventiviNuovi, setPreventiviNuovi] = useState(0);
+  const vedePreventiviFornitori = puo("preventivi_fornitori", "vedere");
+  useEffect(() => {
+    if (!vedePreventiviFornitori) return;
+    let attivo = true;
+    const conta = () => supabase.rpc("preventivi_fornitori_nuovi").then(({ data, error }) => { if (attivo && !error) setPreventiviNuovi(Number(data ?? 0)); });
+    conta();
+    const t = setInterval(conta, 3 * 60 * 1000);
+    window.addEventListener(EVENTO_VISTI, conta);
+    window.addEventListener(EVENTO_PROGETTI, conta);
+    return () => { attivo = false; clearInterval(t); window.removeEventListener(EVENTO_VISTI, conta); window.removeEventListener(EVENTO_PROGETTI, conta); };
+  }, [vedePreventiviFornitori]);
   // Sul cellulare il menu laterale si apre e chiude con il pulsante ☰
   const [menuAperto, setMenuAperto] = useState(false);
   useIndietroChiude(menuAperto, () => setMenuAperto(false));
@@ -242,6 +255,11 @@ export default function Layout({ children }: { children: ReactNode }) {
         <Logo />
         {import.meta.env.VITE_PROVA && <span className="etichetta-prova">PROVA</span>}
         <div className="icone-alte">
+          {preventiviNuovi > 0 && (
+            <button className="avviso-nuovi" data-n={`📥 ${preventiviNuovi}`} title="Preventivi dei fornitori arrivati e non ancora visti" onClick={() => naviga("/s/preventivi_fornitori")}>
+              <span className="avviso-pallino" />📥 {preventiviNuovi} {preventiviNuovi === 1 ? "preventivo nuovo" : "preventivi nuovi"}
+            </button>
+          )}
           <button className="cerca-alto" title="Cerca ovunque (impianti, clienti, rapportini…)" onClick={() => naviga("/cerca")}>
             <Search size={20} strokeWidth={1.8} /><span>Cerca</span>
           </button>
@@ -289,14 +307,14 @@ export default function Layout({ children }: { children: ReactNode }) {
               {(!chiusi[g.nome] || stretto) &&
                 g.voci.map((s) => {
                   const Icona = ICONE[s.chiave] ?? iconaAdmin[s.chiave] ?? FileText;
-                  const contatore = s.chiave === "richieste" ? richiesteAperte : s.chiave === "conti_clienti" ? contiOltre : s.chiave === "fgas" ? fgasScadenza : 0;
+                  const contatore = s.chiave === "richieste" ? richiesteAperte : s.chiave === "conti_clienti" ? contiOltre : s.chiave === "fgas" ? fgasScadenza : s.chiave === "preventivi_fornitori" ? preventiviNuovi : 0;
                   return (
                     <NavLink key={s.chiave} to={percorso(s.chiave)} end className="voce" title={s.etichetta}>
                       <span className="icona-voce" style={{ "--colore-icona": COLORI_ICONE[s.chiave] ?? "#cfd8dc" } as React.CSSProperties}>
                         <Icona size={16} strokeWidth={2} />
                       </span>
                       <span className="testo-voce">{s.etichetta}</span>
-                      {contatore > 0 && <span className="contatore" title={s.chiave === "conti_clienti" ? `${contatore} clienti oltre la soglia del conto` : s.chiave === "fgas" ? `${contatore} documenti F-gas da depositare entro pochi giorni (o scaduti)` : `${contatore} richieste aperte`}>{contatore > 99 ? "99+" : contatore}</span>}
+                      {contatore > 0 && <span className="contatore" title={s.chiave === "preventivi_fornitori" ? `${contatore} preventivi non ancora visti` : s.chiave === "conti_clienti" ? `${contatore} clienti oltre la soglia del conto` : s.chiave === "fgas" ? `${contatore} documenti F-gas da depositare entro pochi giorni (o scaduti)` : `${contatore} richieste aperte`}>{contatore > 99 ? "99+" : contatore}</span>}
                     </NavLink>
                   );
                 })}
