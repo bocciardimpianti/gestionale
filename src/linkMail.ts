@@ -5,7 +5,7 @@ export type LinkMail = { url: string; tipo: string; icona: string; descrizione: 
 
 const URL_RE = /https?:\/\/[^\s<>"'\]\[(){}|\\^`]+/gi;
 // Link che non servono: disiscrizione, privacy, social, immagini delle firme, tracciamenti
-const DA_SCARTARE = /unsubscribe|disiscri|cancella(ti|zione)|privacy|cookie|gdpr|facebook\.com|instagram\.com|linkedin\.com|twitter\.com|\/\/x\.com|tiktok|whatsapp\.com|list-manage|mailchimp|sendgrid|\/track|click\.|pixel|\.(png|jpe?g|gif|bmp|svg)(\?|$)|schemas\.|w3\.org|aka\.ms\/LearnAboutSenderIdentification/i;
+const DA_SCARTARE = /unsubscribe|disiscri|cancella(ti|zione)|privacy|cookie|gdpr|facebook\.com|instagram\.com|linkedin\.com|twitter\.com|\/\/x\.com|tiktok|whatsapp\.com|list-manage|mailchimp|sendgrid|\/track|click\.|pixel|\.(png|jpe?g|gif|bmp|svg)(\?|$)|schemas\.|w3\.org|aka\.ms\/LearnAboutSenderIdentification|mailtastic|signature|exclaimer|codetwo|newoldstamp|wisestamp/i;
 
 const dominioDi = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 

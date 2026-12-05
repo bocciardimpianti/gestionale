@@ -2783,3 +2783,12 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .mail-link-testi .piccolo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; color: #3e5f7f; }
 .mail-corpo a { color: #1a5fb4; word-break: break-all; }
 .cp-nel-ddt { grid-column: 1 / -1; justify-self: start; text-align: left; border: 1px solid #b8d6f5; background: #eaf4ff; color: #154a7a; border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 600; }
+/* Link delle mail: compatti (anche dentro la scheda cliente, dove le righe dei file vanno a capo) */
+.pc-file .mail-link, .ep-riga2 .mail-link { flex-basis: 100%; order: -1; }
+.mail-link { align-items: flex-start; }
+.mail-link-voce { flex: 0 1 auto; align-self: flex-start; height: auto; min-height: 0; padding: 3px 9px; gap: 6px; border-radius: 8px; font-size: 12px; max-width: min(380px, 100%); line-height: 1.25; }
+.mail-link-voce b { font-size: 12px; }
+.mail-link-icona { font-size: 14px; }
+.mail-link-testi .piccolo { max-width: 300px; font-size: 11px; }
+.mail-link-voce svg { width: 13px; height: 13px; flex: none; }
+.mail-link-testi > * { flex: none !important; }
