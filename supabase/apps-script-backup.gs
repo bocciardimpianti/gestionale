@@ -1,7 +1,7 @@
 // Script Google "Backup gestionale" (account bocciardigestionale@gmail.com, progetto SEPARATO da quello delle mail).
 // Ogni domenica notte chiede al gestionale la copia di tutti i dati e la salva compressa in Drive,
 // nella cartella "Backup gestionale". Tiene le ultime 12 copie (3 mesi) e cancella le più vecchie.
-const URL_BACKUP = "https://rvnjbpfhvhtfjowjlvxy.supabase.co/functions/v1/backup-settimanale"; // ← il tuo indirizzo
+const URL_BACKUP = "https://rvnjbpfhvhtfjowjlvxy.supabase.co/functions/v1/swift-action"; // Endpoint URL della funzione "backup-settimanale" su Supabase
 const TOKEN = "SCRIVI-QUI-LA-STESSA-PAROLA-DI-BACKUP_TOKEN";
 const CARTELLA = "Backup gestionale";
 const COPIE_DA_TENERE = 12;
