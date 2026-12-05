@@ -116,6 +116,11 @@ export default function MaterialiTecnici() {
         perId<RigaD>("righe_ddt_acquisto", "ddt_id, materiale_id, descrizione, unita_misura, quantita, servizio", "ddt_id", ddt.map((d) => d.id)),
         perId<RigaR>("righe_rapporto", "rapporto_id, materiale_id, descrizione, unita_misura, quantita", "rapporto_id", rap.map((r) => r.id)),
       ]);
+      // Righe senza articolo di magazzino (es. riga del DDT "senza magazzino") con la stessa descrizione di una riga
+      // che invece ha l'articolo (es. nel rapportino): sono lo stesso materiale e si contano insieme
+      const matPerDescrizione = new Map<string, number>();
+      for (const x of [...righeD, ...righeR, ...mov]) if (x.materiale_id && x.descrizione) matPerDescrizione.set(norm(String(x.descrizione)), Number(x.materiale_id));
+      const matDi = (id: number | null, descrizione: string | null) => id ?? (descrizione ? matPerDescrizione.get(norm(descrizione)) ?? null : null);
       const ddtPerId = new Map(ddt.map((d) => [d.id, d]));
       const rapPerId = new Map(rap.map((r) => [r.id, r]));
       const reg = new Map<number, Map<string, Riga>>();
@@ -135,7 +140,7 @@ export default function MaterialiTecnici() {
         if (x.servizio || !(n(x.quantita) > 0)) continue;
         const d = ddtPerId.get(x.ddt_id);
         if (!d) continue;
-        const r = riga(d.tecnico_id ?? MAGAZZINO, x.materiale_id, x.descrizione, x.unita_misura, d.data);
+        const r = riga(d.tecnico_id ?? MAGAZZINO, matDi(x.materiale_id, x.descrizione), x.descrizione, x.unita_misura, d.data);
         r.ordinato += n(x.quantita);
         if (d.fornitore?.nome && !r.fornitori.includes(d.fornitore.nome)) r.fornitori.push(d.fornitore.nome);
         const nome = `DDT ${d.numero_ddt ?? ""} del ${dataIt(d.data)}${d.fornitore?.nome ? ` (${d.fornitore.nome})` : ""}`;
@@ -145,7 +150,7 @@ export default function MaterialiTecnici() {
         if (!(n(x.quantita) > 0)) continue;
         const p = rapPerId.get(x.rapporto_id);
         if (!p || p.tecnico_id === null) continue;
-        const r = riga(p.tecnico_id, x.materiale_id, x.descrizione, x.unita_misura, p.data);
+        const r = riga(p.tecnico_id, matDi(x.materiale_id, x.descrizione), x.descrizione, x.unita_misura, p.data);
         r.installato += n(x.quantita);
         const nome = `Rapportino ${p.numero ?? ""} del ${dataIt(p.data)}`;
         if (!r.rapportini.includes(nome)) r.rapportini.push(nome);
