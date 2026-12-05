@@ -2773,3 +2773,12 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .voce-descrittiva .finestra-corpo { overflow: visible; }
 .voce-descrittiva textarea, .voce-descrittiva input { width: 100%; min-width: 0; box-sizing: border-box; }
 .voce-riga > label { min-width: 0; }
+
+/* Link trovati nelle mail dei fornitori, in evidenza */
+.mail-link { flex-basis: 100%; order: -1; display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.mail-link-voce { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; background: #eaf4ff; border: 1px solid #b8d6f5; border-radius: 10px; padding: 6px 10px; color: #154a7a; text-decoration: none; }
+.mail-link-voce:hover { background: #dcecfd; }
+.mail-link-icona { font-size: 18px; }
+.mail-link-testi { display: flex; flex-direction: column; min-width: 0; }
+.mail-link-testi .piccolo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; color: #3e5f7f; }
+.mail-corpo a { color: #1a5fb4; word-break: break-all; }
