@@ -13,6 +13,8 @@ export interface RigaPdf {
   prezzo: number;
   importo: number | null;
   iva: number;
+  // Numeri di serie scritti sotto l'articolo (es. pannelli fotovoltaici): non fanno parte della descrizione
+  seriali?: string[];
 }
 
 export interface DdtPdf {
@@ -272,7 +274,14 @@ function mef(scritte: Scritta[]): DdtPdf {
       if (/^[.\-–*\s]*$/.test(testo)) continue;
       // Più lontano di una riga dall'articolo sopra: è un titolo di sezione dell'offerta (es. "ILLUMINAZIONE VIALETTO")
       const continua = out.righe.length && !dopoRiferimento && yUltima - r.y <= 14 && yUltima - r.y > 0;
-      if (continua) { out.righe[out.righe.length - 1].descrizione += " " + testo; yUltima = r.y; }
+      if (continua) {
+        const ultima = out.righe[out.righe.length - 1];
+        // Numeri di serie (es. "SERIAL: PNA2026H8380"): restano a parte, non nella descrizione dell'articolo
+        const sn = /^SERIAL:?\s*(\S+)/i.exec(testo)?.[1];
+        if (sn) { if (!/^https?:/i.test(sn)) ultima.seriali = [...(ultima.seriali ?? []), sn]; }
+        else ultima.descrizione += " " + testo;
+        yUltima = r.y;
+      }
       else { note.push(testo); yUltima = 0; }
     }
   }

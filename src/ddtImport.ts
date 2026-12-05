@@ -251,7 +251,7 @@ export async function salvaDdt({ ddt, fornitore, righe, file, tecnicoId, avanzam
       unita_misura: m ? m.unita_misura : umDa(r.pdf.um),
       quantita: r.pdf.quantita, costo: r.pdf.prezzo, sconto: 0, iva: r.pdf.iva,
       // Codice e descrizione come scritti dal fornitore (restano anche se la riga è abbinata a un materiale simile)
-      codice_originale: valido(r.pdf.codice) ? r.pdf.codice : null, descrizione_originale: r.pdf.descrizione || null,
+      codice_originale: valido(r.pdf.codice) ? r.pdf.codice : null, descrizione_originale: [r.pdf.descrizione, r.pdf.seriali?.length ? `SERIAL: ${r.pdf.seriali.join(", ")}` : ""].filter(Boolean).join(" · ") || null,
     });
   });
   const tot = cfg.calcolaTotali!({}, righeFinali);
