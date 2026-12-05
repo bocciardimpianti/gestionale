@@ -154,6 +154,24 @@ export default function MaterialiTecnici() {
         riga(m.da_tecnico_id ?? MAGAZZINO, m.materiale_id, m.descrizione, m.unita_misura, m.data).spostato += n(m.quantita);
         riga(m.a_tecnico_id ?? MAGAZZINO, m.materiale_id, m.descrizione, m.unita_misura, m.data).ricevuto += n(m.quantita);
       }
+      // Materiale arrivato al Magazzino o a un tecnico (DDT) e installato da un altro tecnico: passa da solo a chi l'ha
+      // installato (prima dal Magazzino), così non risulta "da installare" da una parte e "in meno" dall'altra
+      const resto = (r: Riga) => r.ordinato + r.ricevuto - r.installato - r.spostato;
+      const perChiave = new Map<string, { tec: number; r: Riga }[]>();
+      for (const [tec, righe] of reg) for (const r of righe.values()) perChiave.set(r.chiave, [...(perChiave.get(r.chiave) ?? []), { tec, r }]);
+      for (const voci of perChiave.values()) {
+        const chiDa = voci.filter((v) => resto(v.r) > 0).sort((x, y) => Number(y.tec === MAGAZZINO) - Number(x.tec === MAGAZZINO));
+        for (const prende of voci.filter((v) => resto(v.r) < 0)) {
+          for (const da of chiDa) {
+            const q = Math.min(-resto(prende.r), resto(da.r));
+            if (!(q > 0)) continue;
+            prende.r.ricevuto += q; da.r.spostato += q;
+            for (const f of da.r.fornitori) if (!prende.r.fornitori.includes(f)) prende.r.fornitori.push(f);
+            for (const d of da.r.ddt) if (!prende.r.ddt.includes(d)) prende.r.ddt.push(d);
+            if (!(resto(prende.r) < 0)) break;
+          }
+        }
+      }
       if (attivo) setRegistro(reg);
     })().catch((e) => attivo && setErrore((e as Error).message));
     return () => { attivo = false; };
