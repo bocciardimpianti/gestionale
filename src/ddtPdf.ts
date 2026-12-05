@@ -180,9 +180,16 @@ function mef(scritte: Scritta[]): DdtPdf {
       if (!out.data && d) out.data = `${d[3]}-${d[2]}-${d[1]}`;
     }
   }
+  // Offerta MEF: il numero è quello accanto a "Offerta n°" (gli altri numeri lunghi sono telefoni)
+  const offerta = righe.find((r) => r.pagina === 1 && r.el.some((e) => /^Offerta n/i.test(e.s.trim())));
+  if (offerta) {
+    const vicino = righe.filter((r) => r.pagina === 1 && Math.abs(r.y - offerta.y) <= 4).flatMap((r) => r.el)
+      .find((e) => e.x > 80 && e.x < 300 && /^\d{5,12}$/.test(e.s.trim()));
+    if (vicino) out.numeroDdt = vicino.s.trim();
+  }
   if (!out.numeroDdt) out.errori.push("Numero del documento non trovato");
   if (!out.data) out.errori.push("Data del documento non trovata");
-  if (!/Documento di Trasporto/i.test(scritte.map((x) => x.s).join(" "))) out.errori.push("Il documento non è un Documento di Trasporto");
+  if (!/Documento di Trasporto/i.test(scritte.map((x) => x.s).join(" "))) out.errori.push(offerta ? "Il documento è un'offerta, non un DDT: non si carica in magazzino" : "Il documento non è un Documento di Trasporto");
 
   // Numero ripetuto in fondo alla pagina (es. "6 0 0 1 3 6 6 0 4 8"): controllo
   const controlli = righe.filter((r) => r.y < 40).flatMap((r) => r.el.map((e) => e.s.replace(/\s/g, ""))).filter((t) => /^\d{9,12}$/.test(t));
@@ -200,14 +207,20 @@ function mef(scritte: Scritta[]): DdtPdf {
   let dopoRiferimento = false;
   let posVisti = 0;
   let paginaTabella = 0;
+  // Ultima riga di testo che appartiene all'articolo (le righe della descrizione sono una sotto l'altra, a ~11 punti)
+  let yUltima = 0;
   for (const r of righe) {
     const testo = testoRiga(r);
+    // Fondo dell'offerta: totali, note e condizioni non sono descrizioni
+    if (inTabella && /^(TOTALE\b|Contributi|Fine validit|I prezzi esposti|Puoi consultare|Modalit[aà] di|\(1\)\s*SI|\*\s*Materiale)/i.test(testo)) { inTabella = false; continue; }
     if (/^POS\b.*DESCRIZIONE/i.test(testo)) { inTabella = true; paginaTabella = r.pagina; continue; }
     // Fine della tabella: riquadro finale, fondo pagina o pagina nuova (l'intestazione della pagina dopo non è descrizione)
     if (/^(ASPETTO ESTERIORE|Riepilogo colli)/i.test(testo) || /PAGINA \d+ DI \d+/i.test(testo) || r.pagina !== paginaTabella) { inTabella = false; continue; }
     if (!inTabella) continue;
     if (/^RIFERIMENTO ORDINE/i.test(testo)) { note.push(testo); dopoRiferimento = true; continue; }
-    const el = r.el;
+    // Offerte MEF: in fondo alla riga la colonna "Disponibilità" ("Non disp.", "Disp. SI", "*"): non sono numeri della riga
+    const el = r.el.filter((e) => !(e.x >= 485 && !eNumeroIt(e.s.trim())));
+    if (!el.length) continue;
     const pos = el[0].x < 58 && /^\d{1,4}$/.test(el[0].s.trim());
     if (pos && el.length >= 5) {
       posVisti++;
@@ -239,6 +252,7 @@ function mef(scritte: Scritta[]): DdtPdf {
         out.errori.push(`Riga ${codice}: quantità × prezzo (${(prezzoStampato * quantita).toFixed(2)}) diverso dal totale (${totale.toFixed(2)})`);
       if (!um) out.avvisi.push(`Riga ${codice}: unità di misura non trovata`);
       out.righe.push(riga);
+      yUltima = r.y;
       continue;
     }
     // Contributo senza posizione sotto un articolo (es. "Contributo smaltimento" dei pannelli): è un costo dell'articolo,
@@ -250,12 +264,16 @@ function mef(scritte: Scritta[]): DdtPdf {
       ultima.importo = Math.round(((ultima.importo ?? 0) + importo) * 100) / 100;
       ultima.prezzo = ultima.quantita ? Math.round((ultima.importo / ultima.quantita) * 10000) / 10000 : ultima.prezzo;
       out.avvisi.push(`Riga ${ultima.codice}: compreso ${testo.replace(/\s*[A-Z]{1,4}\s+[\d.,\s]+$/, "").trim().toLowerCase()} (${importo.toFixed(2).replace(".", ",")} €)`);
+      yUltima = r.y;
       continue;
     }
     // Testo sotto il riferimento ordine (es. nome di chi ritira) o seconda riga della descrizione
     if (el.every((e) => e.x >= 140 && e.x < 350)) {
-      if (dopoRiferimento || !out.righe.length) note.push(testo);
-      else out.righe[out.righe.length - 1].descrizione += " " + testo;
+      if (/^[.\-–*\s]*$/.test(testo)) continue;
+      // Più lontano di una riga dall'articolo sopra: è un titolo di sezione dell'offerta (es. "ILLUMINAZIONE VIALETTO")
+      const continua = out.righe.length && !dopoRiferimento && yUltima - r.y <= 14 && yUltima - r.y > 0;
+      if (continua) { out.righe[out.righe.length - 1].descrizione += " " + testo; yUltima = r.y; }
+      else { note.push(testo); yUltima = 0; }
     }
   }
   if (!out.righe.length) out.errori.push("Nessuna riga articolo trovata");
