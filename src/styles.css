@@ -2782,3 +2782,4 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .mail-link-testi { display: flex; flex-direction: column; min-width: 0; }
 .mail-link-testi .piccolo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; color: #3e5f7f; }
 .mail-corpo a { color: #1a5fb4; word-break: break-all; }
+.cp-nel-ddt { grid-column: 1 / -1; justify-self: start; text-align: left; border: 1px solid #b8d6f5; background: #eaf4ff; color: #154a7a; border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 600; }

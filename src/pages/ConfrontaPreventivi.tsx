@@ -21,9 +21,15 @@ type Prev = { id: number; data: string; numero: string | null; totale: number | 
   rapporti_confronto?: number[] | null };
 type Abbinamenti = Record<string, string | string[]>;
 const listaDi = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
-type RigaPrev = { materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null; solo_preventivo?: boolean };
+type RigaPrev = { materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null; solo_preventivo?: boolean; codice_barre?: string | null };
 type Rapp = { id: number; numero: number | null; data: string; totale_ore: number | null; imponibile: number | null; tecnico?: { nome: string } | null; attivita: string | null; rif_preventivo?: string | null; cliente?: { nome: string } | null; aMano?: boolean };
-type RigaRapp = { rapporto_id: number; materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
+type RigaRapp = { rapporto_id: number; materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null; codice_barre?: string | null; codice_articolo?: string | null };
+// Riga di un DDT di acquisto con lo stesso materiale (per i materiali che risultano non installati)
+type RigaDdt = { ddt_id: number; materiale_id: number | null; codice_originale: string | null; codice_barre: string | null; descrizione: string | null; quantita: number | null;
+  ddt?: { numero_ddt: string | null; data: string; eliminato_il: string | null; fornitore?: { nome: string } | null } | null };
+// Codici di fornitori e produttori normalizzati (es. "USNP202A02-320"); i codici interni a 6 cifre non contano
+const codiceNorm = (c: unknown) => String(c ?? "").toUpperCase().replace(/\s+/g, "");
+const codiceValido = (c: string) => c.length >= 4 && !/^\d{6}$/.test(c);
 
 type Voce = {
   chiave: string; descrizione: string; um: string;
@@ -31,6 +37,8 @@ type Voce = {
   messo: { q: number; importo: number; rapportini: Set<number> } | null;
   // Abbinato a mano a un materiale simile installato
   simili?: { chiave: string; descrizione: string }[];
+  // Codici del fornitore/produttore e materiali di magazzino della voce (per trovarla nei DDT)
+  codici?: Set<string>; materiali?: Set<number>;
 };
 type Esito = "completo" | "parziale" | "di_piu" | "non_installato" | "non_preventivato";
 
@@ -87,7 +95,7 @@ export default function ConfrontaPreventivi() {
     };
   }, [confronto]);
   const setScelto = (p: Prev | null) => { if (!p) setConfronto(null); else setConfronto((c) => (c ? [...c] : [p])); };
-  const [dati, setDati] = useState<{ righePrev: RigaPrev[]; rapporti: Rapp[]; righeRapp: RigaRapp[] } | null>(null);
+  const [dati, setDati] = useState<{ righePrev: RigaPrev[]; rapporti: Rapp[]; righeRapp: RigaRapp[]; codiciMat: Map<number, string[]>; righeDdt: RigaDdt[] } | null>(null);
   const [errore, setErrore] = useState("");
   const [filtro, setFiltro] = useState<Esito | "tutti">("tutti");
   const [scheda, setScheda] = useState<{ sezione: string; valori: Record<string, unknown> } | null>(null);
@@ -168,27 +176,59 @@ export default function ConfrontaPreventivi() {
       }
       const rapporti = [...perId.values()].sort((a, b) => a.data.localeCompare(b.data));
       const rr = rapporti.length
-        ? await supabase.from("righe_rapporto").select("rapporto_id, materiale_id, descrizione, quantita, unita_misura, totale").in("rapporto_id", rapporti.map((r) => r.id))
+        ? await supabase.from("righe_rapporto").select("rapporto_id, materiale_id, descrizione, quantita, unita_misura, totale, codice_barre, codice_articolo").in("rapporto_id", rapporti.map((r) => r.id))
         : { data: [], error: null };
       if (rr.error) return setErrore(rr.error.message);
-      setDati({ righePrev: (rp.data ?? []) as RigaPrev[], rapporti, righeRapp: (rr.data ?? []) as RigaRapp[] });
+      const righePrev = (rp.data ?? []) as RigaPrev[];
+      const righeRapp = (rr.data ?? []) as RigaRapp[];
+      // Codici del fornitore e del produttore dei materiali: lo stesso articolo si riconosce anche se è in magazzino due volte
+      const idMat = [...new Set([...righePrev, ...righeRapp].map((r) => Number(r.materiale_id)).filter(Boolean))];
+      const codiciMat = new Map<number, string[]>();
+      for (let i = 0; i < idMat.length; i += 300) {
+        const { data: mc } = await supabase.from("materiali").select("*").in("id", idMat.slice(i, i + 300));
+        for (const x of (mc ?? []) as Record<string, unknown>[])
+          codiciMat.set(Number(x.id), [x.codice_fornitore1, x.codice_fornitore2, x.codice_produttore].flatMap((c) => String(c ?? "").split(/\s+-\s+|\s*\/\s*/)).map(codiceNorm).filter(codiceValido));
+      }
+      // DDT di acquisto (da un mese prima del preventivo) con gli stessi materiali: dicono se un materiale "non installato" è stato comprato
+      const dal = confronto.map((p) => p.data).sort()[0];
+      const dalData = dal ? new Date(new Date(dal).getTime() - 31 * 86400000).toISOString().slice(0, 10) : "2000-01-01";
+      const codiciPrev = [...new Set(righePrev.flatMap((r) => [...(codiciMat.get(Number(r.materiale_id)) ?? []), codiceNorm(r.codice_barre)]).filter(codiceValido))];
+      const idPrev = [...new Set(righePrev.map((r) => Number(r.materiale_id)).filter(Boolean))];
+      const selDdt = "ddt_id, materiale_id, codice_originale, codice_barre, descrizione, quantita, ddt:ddt_acquisto!inner(numero_ddt, data, eliminato_il, fornitore:fornitori(nome))";
+      // (filtro sulla data nel database; se non riesce si filtra qui)
+      const cercaDdt = async (campo: string, valori: (string | number)[]) => {
+        if (!valori.length) return [] as RigaDdt[];
+        let r = await supabase.from("righe_ddt_acquisto").select(selDdt).in(campo, valori).gte("ddt.data", dalData).limit(500);
+        if (r.error) r = await supabase.from("righe_ddt_acquisto").select(selDdt).in(campo, valori).order("id", { ascending: false }).limit(800);
+        return (r.data ?? []) as unknown as RigaDdt[];
+      };
+      const [d1, d2] = await Promise.all([cercaDdt("materiale_id", idPrev), cercaDdt("codice_originale", codiciPrev)]);
+      const righeDdt = [...d1, ...d2].filter((r) => r.ddt && !r.ddt.eliminato_il && String(r.ddt.data) >= dalData);
+      setDati({ righePrev, rapporti, righeRapp, codiciMat, righeDdt });
     })();
   }, [confronto]);
 
   const voci = useMemo(() => {
     if (!dati) return [];
     const m = new Map<string, Voce>();
+    const codiciDi = (r: { materiale_id: number | null; codice_barre?: string | null; codice_articolo?: string | null }) =>
+      [...(dati.codiciMat.get(Number(r.materiale_id)) ?? []), codiceNorm(r.codice_barre), codiceNorm(r.codice_articolo)].filter(codiceValido);
+    // Codice del fornitore → voce del preventivo: lo stesso articolo messo con un altro materiale/descrizione si riconosce dal codice
+    const perCodice = new Map<string, string>();
     for (const r of dati.righePrev) {
       if (eManodopera(r) || eGuadagno(r) || r.solo_preventivo) continue;
       const k = chiaveDi(r);
-      const v = m.get(k) ?? { chiave: k, descrizione: String(r.descrizione ?? ""), um: String(r.unita_misura ?? ""), prev: null, messo: null };
+      const v = m.get(k) ?? { chiave: k, descrizione: String(r.descrizione ?? ""), um: String(r.unita_misura ?? ""), prev: null, messo: null, codici: new Set<string>(), materiali: new Set<number>() };
       v.prev = { q: (v.prev?.q ?? 0) + n(r.quantita), importo: (v.prev?.importo ?? 0) + n(r.totale) };
+      for (const c of codiciDi(r)) { v.codici!.add(c); if (!perCodice.has(c)) perCodice.set(c, k); }
+      if (r.materiale_id) v.materiali!.add(Number(r.materiale_id));
       m.set(k, v);
     }
     for (const r of dati.righeRapp) {
       // Ore, diritto di chiamata e simili non sono materiali
       if (eManodopera(r) || (!r.materiale_id && /^(diritto|trasferta)/i.test(String(r.descrizione ?? "")))) continue;
-      const k = chiaveDi(r);
+      let k = chiaveDi(r);
+      if (!m.get(k)?.prev) { const c = codiciDi(r).find((x) => perCodice.has(x)); if (c) k = perCodice.get(c)!; }
       const v = m.get(k) ?? { chiave: k, descrizione: String(r.descrizione ?? ""), um: String(r.unita_misura ?? ""), prev: null, messo: null };
       const messo = v.messo ?? { q: 0, importo: 0, rapportini: new Set<number>() };
       messo.q += n(r.quantita); messo.importo += n(r.totale); messo.rapportini.add(r.rapporto_id);
@@ -248,6 +288,18 @@ export default function ConfrontaPreventivi() {
   const realmente = importoMessoMat + costoOre;
   const margine = totalePrev - realmente;
   const numeroDi = new Map((dati?.rapporti ?? []).map((r) => [r.id, r]));
+  // DDT di acquisto in cui c'è il materiale (stesso articolo o stesso codice del fornitore), raggruppati per DDT
+  const ddtDi = (v: Voce) => {
+    const per = new Map<number, { numero: string; data: string; fornitore: string; q: number }>();
+    for (const r of dati?.righeDdt ?? []) {
+      const stesso = (r.materiale_id && v.materiali?.has(Number(r.materiale_id))) || [r.codice_originale, r.codice_barre].some((c) => v.codici?.has(codiceNorm(c)));
+      if (!stesso) continue;
+      const x = per.get(r.ddt_id) ?? { numero: r.ddt?.numero_ddt ?? "?", data: r.ddt?.data ?? "", fornitore: r.ddt?.fornitore?.nome ?? "", q: 0 };
+      x.q += n(r.quantita);
+      per.set(r.ddt_id, x);
+    }
+    return [...per.entries()].map(([id, x]) => ({ id, ...x })).sort((a, b) => b.data.localeCompare(a.data));
+  };
   const apri = async (sezione: string, id: number) => {
     const cfg = ARCHIVI[sezione];
     const { data } = await supabase.from(cfg.tabella).select(cfg.select ?? "*").eq("id", id).single();
@@ -380,6 +432,11 @@ export default function ConfrontaPreventivi() {
                           <span className="cp-num"><b>{qta(v.messo.q)}</b> {v.um}</span>
                           <span className="cp-num piccolo">{euro(v.messo.importo)}</span>
                         </> : <span className="piccolo cp-vuoto">non installato</span>}
+                        {v.prev && (e === "non_installato" || e === "parziale") && ddtDi(v).slice(0, 3).map((d) => (
+                          <button key={d.id} type="button" className="cp-nel-ddt" title="Apri il DDT" onClick={() => apri("ddt_acquisto", d.id)}>
+                            📦 Comprato nel DDT n. {d.numero}{d.fornitore ? ` (${d.fornitore.split(" ")[0]})` : ""} del {dataIt(d.data)}: {qta(d.q)} {v.um} — non ancora in un rapportino collegato
+                          </button>
+                        ))}
                         {v.prev && (e === "non_installato" || e === "parziale") && (
                           <button type="button" className="link cp-abbina" onClick={() => setAbbina({ verso: "prev", voce: v })}>{v.simili?.length ? "Aggiungi un altro materiale messo…" : "È stato messo con un altro nome / simile…"}</button>
                         )}
