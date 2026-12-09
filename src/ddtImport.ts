@@ -164,9 +164,10 @@ export function abbina(d: DdtPdf, mats: Rec[], ricordati: Map<string, number>): 
       ? mats.filter((m) => [m.codice_fornitore1, m.codice_fornitore2, m.codice_barre, m.nome_articolo].some((c) => codiciDi(c).includes(senzaZeri(p.codiceProduttore))))
       : [];
     if (perProduttore.length) return { ...base, stato: "proposta", materiale: perProduttore[0], candidati: perProduttore, confermata: false };
-    // Stessa descrizione (es. stesso materiale comprato da un altro fornitore o con un codice nuovo): si usa quello
+    // Stessa descrizione (es. stesso materiale comprato da un altro fornitore o con un codice nuovo): si propone
+    // quello, ma va confermato (nell'importazione automatica il DDT resta "da controllare": non si crea un doppione)
     const uguale = ugualePerDescrizione(p.descrizione, mats);
-    if (uguale) return { ...base, stato: "proposta", materiale: uguale, candidati: [uguale], confermata: true };
+    if (uguale) return { ...base, stato: "proposta", materiale: uguale, candidati: [uguale], confermata: false };
     // Descrizione simile (es. materiali ancora con il vecchio codice del fornitore): solo proposte da scegliere
     const perDescrizione = simili(p.descrizione, mats);
     if (perDescrizione.length) return { ...base, stato: "simili", materiale: null, candidati: perDescrizione, confermata: false };

@@ -42,14 +42,17 @@ export async function mettiInMagazzino(tabella: TabellaRighe, filtro: { campo: s
   for (const r of righe) gruppi.set(norm(r.descrizione), [...(gruppi.get(norm(r.descrizione)) ?? []), r]);
   // Materiali già in magazzino con lo stesso codice del fornitore o la stessa descrizione (anche scritta in modo
   // un po' diverso: spazi, punteggiatura, "2,5" / "2.5", parole in più o in ordine diverso con le stesse misure)
-  const tutti = await leggiTutto("materiali", "id, descrizione, nome_articolo, codice_fornitore1, codice_fornitore2", true);
+  const tutti = await leggiTutto("materiali", "id, codice_interno, descrizione, nome_articolo, codice_fornitore1, codice_fornitore2", true);
   const esistenti = new Map<string, number>();
   for (const [k, lista] of gruppi) {
     const codice = lista.find((r) => r.codice_originale)?.codice_originale ?? null;
     const cc = compatto(senzaZeri(codice));
     const perCodice = cc.length >= 3 ? tutti.filter((m) => [m.codice_fornitore1, m.codice_fornitore2].some((c) => codiciDi(c).some((x) => compatto(x) === cc))) : [];
-    const m = perCodice.length === 1 ? perCodice[0] : ugualePerDescrizione(String(lista[0].descrizione), tutti);
-    if (m) esistenti.set(k, Number(m.id));
+    if (perCodice.length === 1) { esistenti.set(k, Number(perCodice[0].id)); continue; }
+    // Trovato solo per descrizione: si usa quel materiale solo se lo confermi
+    const m = ugualePerDescrizione(String(lista[0].descrizione), tutti);
+    if (m && window.confirm(`"${String(lista[0].descrizione).trim()}"\n\nsembra lo stesso materiale già in magazzino:\n${String(m.codice_interno ?? "")} - ${String(m.descrizione ?? "").trim()}\n\nOK = usa quello esistente\nAnnulla = crea un materiale nuovo`))
+      esistenti.set(k, Number(m.id));
   }
   const daCreare = [...gruppi.entries()].filter(([k]) => !esistenti.has(k));
   if (daCreare.length) {
