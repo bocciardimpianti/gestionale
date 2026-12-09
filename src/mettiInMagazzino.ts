@@ -1,4 +1,5 @@
-import { prossimiCodiciInterni, registra, supabase } from "./supabase";
+import { leggiTutto, prossimiCodiciInterni, registra, supabase } from "./supabase";
+import { codiciDi, compatto, senzaZeri, ugualePerDescrizione } from "./ddtImport";
 import { categoriaDa } from "./categorie";
 
 // Righe di documenti (DDT, rapportini, preventivi) scritte senza un articolo di magazzino: diventano articoli.
@@ -39,13 +40,16 @@ export async function mettiInMagazzino(tabella: TabellaRighe, filtro: { campo: s
 
   const gruppi = new Map<string, Riga[]>();
   for (const r of righe) gruppi.set(norm(r.descrizione), [...(gruppi.get(norm(r.descrizione)) ?? []), r]);
-  // Materiali già in magazzino con la stessa descrizione o lo stesso codice del fornitore
+  // Materiali già in magazzino con lo stesso codice del fornitore o la stessa descrizione (anche scritta in modo
+  // un po' diverso: spazi, punteggiatura, "2,5" / "2.5", parole in più o in ordine diverso con le stesse misure)
+  const tutti = await leggiTutto("materiali", "id, descrizione, nome_articolo, codice_fornitore1, codice_fornitore2", true);
   const esistenti = new Map<string, number>();
   for (const [k, lista] of gruppi) {
     const codice = lista.find((r) => r.codice_originale)?.codice_originale ?? null;
-    let { data: m } = await supabase.from("materiali").select("id").ilike("descrizione", lista[0].descrizione!.replace(/[%_]/g, "")).is("eliminato_il", null).limit(1);
-    if (!m?.length && codice) ({ data: m } = await supabase.from("materiali").select("id").or(`codice_fornitore1.eq."${codice.replace(/"/g, "")}",codice_fornitore2.eq."${codice.replace(/"/g, "")}"`).is("eliminato_il", null).limit(1));
-    if (m?.length) esistenti.set(k, Number(m[0].id));
+    const cc = compatto(senzaZeri(codice));
+    const perCodice = cc.length >= 3 ? tutti.filter((m) => [m.codice_fornitore1, m.codice_fornitore2].some((c) => codiciDi(c).some((x) => compatto(x) === cc))) : [];
+    const m = perCodice.length === 1 ? perCodice[0] : ugualePerDescrizione(String(lista[0].descrizione), tutti);
+    if (m) esistenti.set(k, Number(m.id));
   }
   const daCreare = [...gruppi.entries()].filter(([k]) => !esistenti.has(k));
   if (daCreare.length) {

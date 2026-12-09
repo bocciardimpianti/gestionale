@@ -44,22 +44,67 @@ export const senzaZeri = (s: unknown) => norm(s).replace(/^0+(?=.)/, "");
 export const valido = (s: unknown) => !vuoto(s) && String(s).replace(/[\s/.-]/g, "") !== "";
 // Un campo codice può contenere più codici (es. "90040 - 9000350": vecchio e nuovo codice CLLAT)
 export const codiciDi = (s: unknown) => (valido(s) ? String(s).split(/\s+-\s+|\s*;\s*|\s+/).filter(valido).map(senzaZeri) : []);
-// Parole significative di una descrizione (per proporre materiali simili)
-export const parole = (s: unknown) => new Set(String(s ?? "").toLowerCase().replace(/["'ø°]/g, "").split(/[^a-z0-9.,/]+/).map((w) => w.replace(/^[.,/]+|[.,/]+$/g, "")).filter((w) => w.length >= 2));
+// Parole significative di una descrizione (per riconoscere lo stesso materiale scritto in modo diverso):
+// "2,5" = "2.5", "2,5 mm" = "2.5mm", "mmq" = "mm2", maiuscole, virgolette e punteggiatura non contano
+export const parole = (s: unknown) => new Set(String(s ?? "").toLowerCase()
+  .replace(/["'ø°²]/g, (c) => (c === "²" ? "2" : ""))
+  .replace(/(\d),(\d)/g, "$1.$2")
+  .replace(/(\d)\s+(mmq|mm2|mm|cm|mt|kwp|kw|kva|ka|kv|va|w|v|a|ah|ma|m)\b/g, "$1$2")
+  .replace(/mmq\b/g, "mm2")
+  .split(/[^a-z0-9./]+/).map((w) => w.replace(/^[./]+|[./]+$/g, "")).filter((w) => w.length >= 2 || /\d/.test(w)));
+// Codici e descrizioni confrontati senza spazi, trattini, punti e barre ("ABC-123 / 4" = "abc1234")
+export const compatto = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const conCifre = (p: Set<string>) => [...p].filter((w) => /\d/.test(w));
+const cacheParole = new WeakMap<Rec, Set<string>>();
+const paroleMat = (m: Rec) => {
+  let q = cacheParole.get(m);
+  if (!q) { q = parole(`${m.descrizione ?? ""} ${m.nome_articolo ?? ""}`); cacheParole.set(m, q); }
+  return q;
+};
+// Parole che non dicono niente sul materiale
+const VUOTE = new Set(["di", "da", "per", "con", "in", "su", "tra", "fra", "il", "lo", "la", "le", "gli", "del", "della", "dei", "delle", "ed", "pz", "nr", "conf"]);
+// Forma di una misura o di un codice: "16a" e "20a" hanno la stessa forma (#a), "c16" no
+const forma = (w: string) => w.replace(/\d+(\.\d+)?/g, "#");
+/** Quanto due descrizioni si somigliano: 0 = per niente, fino a 1 = uguali. Restituisce anche se è "sicuramente lo stesso" */
+export function confronto(descr: string, m: Rec) {
+  const zero = { punti: 0, sicuro: false };
+  if (compatto(descr).length >= 6 && (compatto(descr) === compatto(m.descrizione) || compatto(descr) === compatto(m.nome_articolo))) return { punti: 1, sicuro: true };
+  const p = new Set([...parole(descr)].filter((w) => !VUOTE.has(w))), q = new Set([...paroleMat(m)].filter((w) => !VUOTE.has(w)));
+  if (p.size < 2 || q.size < 2) return zero;
+  // Misure scritte nella descrizione (16a, 2.5mm2, 3g1.5, d.20…): se una della stessa forma è diversa è un altro materiale
+  const soloP = conCifre(p).filter((w) => !q.has(w)), soloQ = conCifre(q).filter((w) => !p.has(w));
+  const formeQ = new Set(soloQ.map(forma));
+  if (soloP.some((w) => formeQ.has(forma(w)))) return zero;
+  const numeriComuni = conCifre(p).filter((w) => q.has(w)).length;
+  if (conCifre(p).length && conCifre(q).length && !numeriComuni) return zero;
+  let comuni = 0;
+  for (const w of p) if (q.has(w)) comuni++;
+  if (comuni < 2) return zero;
+  // Conta la descrizione più corta (il fornitore spesso aggiunge parole: norme, colori, codici…)
+  const corta = Math.min(p.size, q.size);
+  const parteCorta = comuni / corta, parteLunga = comuni / Math.max(p.size, q.size);
+  if (parteCorta < 0.6) return zero;
+  const punti = (parteCorta + parteLunga) / 2;
+  // Sicuro: tutte le parole della descrizione più corta ci sono, con almeno una misura uguale (o almeno 4 parole)
+  const sicuro = punti >= 0.9 || (parteCorta === 1 && parteLunga >= 0.6 && (numeriComuni > 0 || corta >= 4));
+  return { punti, sicuro };
+}
+export const somiglianza = (descr: string, m: Rec) => confronto(descr, m).punti;
 export function simili(descr: string, mats: Rec[], quanti = 3) {
-  const p = parole(descr);
-  if (p.size < 2) return [];
   return mats
-    .map((m) => {
-      const q = parole(`${m.descrizione ?? ""} ${m.nome_articolo ?? ""}`);
-      let comuni = 0;
-      for (const w of p) if (q.has(w)) comuni++;
-      return { m, comuni, punti: comuni / p.size };
-    })
-    .filter((x) => x.comuni >= 2 && x.punti >= 0.6)
-    .sort((a, b) => b.punti - a.punti || b.comuni - a.comuni)
+    .map((m) => ({ m, punti: somiglianza(descr, m) }))
+    .filter((x) => x.punti > 0)
+    .sort((a, b) => b.punti - a.punti)
     .slice(0, quanti)
     .map((x) => x.m);
+}
+/** Materiale sicuramente uguale (stessa descrizione a meno di spazi e punteggiatura, o stesse parole e stesse misure) */
+export function ugualePerDescrizione(descr: string, mats: Rec[]) {
+  const forti = mats.map((m) => ({ m, ...confronto(descr, m) })).filter((x) => x.sicuro).sort((a, b) => b.punti - a.punti);
+  if (!forti.length) return null;
+  // Due materiali ugualmente vicini: meglio far scegliere
+  if (forti.length > 1 && forti[1].punti === forti[0].punti) return null;
+  return forti[0].m;
 }
 export const UM: Record<string, string> = { NR: "Pz", PZ: "Pz", N: "Pz", MT: "Mt", ML: "Mt", M: "Mt", KG: "Kg", CF: "Cf", LT: "Lt", MQ: "Mq", RT: "Rt", CP: "Cp", PA: "Pa" };
 export const umDa = (u: string) => UM[u.toUpperCase()] ?? (u ? u[0].toUpperCase() + u.slice(1).toLowerCase() : "Pz");
@@ -107,7 +152,11 @@ export function abbina(d: DdtPdf, mats: Rec[], ricordati: Map<string, number>): 
     const base = { pdf: p, candidati: [] as Rec[], nuovaDescrizione: p.descrizione, nuovaUm: umDa(p.um) };
     const ric = ricordati.get(norm(p.codice));
     if (ric && perId.has(ric)) return { ...base, stato: "ricordato", materiale: perId.get(ric)!, confermata: true };
-    const perCodice = mats.filter((m) => [m.codice_fornitore1, m.codice_fornitore2].some((c) => codiciDi(c).includes(senzaZeri(p.codice))));
+    let perCodice = mats.filter((m) => [m.codice_fornitore1, m.codice_fornitore2].some((c) => codiciDi(c).includes(senzaZeri(p.codice))));
+    // Stesso codice scritto con spazi, trattini o punti diversi ("BTI-N4301 16" = "BTIN430116")
+    const cc = compatto(senzaZeri(p.codice));
+    if (!perCodice.length && cc.length >= 4)
+      perCodice = mats.filter((m) => [m.codice_fornitore1, m.codice_fornitore2].some((c) => codiciDi(c).some((x) => compatto(x) === cc)));
     if (perCodice.length === 1) return { ...base, stato: "codice", materiale: perCodice[0], confermata: true };
     if (perCodice.length > 1) return { ...base, stato: "multipli", materiale: null, candidati: perCodice, confermata: false };
     // Codice del produttore: solo come proposta da confermare
@@ -115,6 +164,9 @@ export function abbina(d: DdtPdf, mats: Rec[], ricordati: Map<string, number>): 
       ? mats.filter((m) => [m.codice_fornitore1, m.codice_fornitore2, m.codice_barre, m.nome_articolo].some((c) => codiciDi(c).includes(senzaZeri(p.codiceProduttore))))
       : [];
     if (perProduttore.length) return { ...base, stato: "proposta", materiale: perProduttore[0], candidati: perProduttore, confermata: false };
+    // Stessa descrizione (es. stesso materiale comprato da un altro fornitore o con un codice nuovo): si usa quello
+    const uguale = ugualePerDescrizione(p.descrizione, mats);
+    if (uguale) return { ...base, stato: "proposta", materiale: uguale, candidati: [uguale], confermata: true };
     // Descrizione simile (es. materiali ancora con il vecchio codice del fornitore): solo proposte da scegliere
     const perDescrizione = simili(p.descrizione, mats);
     if (perDescrizione.length) return { ...base, stato: "simili", materiale: null, candidati: perDescrizione, confermata: false };
