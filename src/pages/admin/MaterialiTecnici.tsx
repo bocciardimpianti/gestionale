@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, ChevronDown, ChevronRight, PackageSearch, Users, Warehouse } from "lucide-react";
 import { dataIso, dataIt, supabase } from "../../supabase";
+import { ugualePerDescrizione } from "../../ddtImport";
 
 // Registro materiali per tecnico: nel periodo scelto, per ogni tecnico (e per il Magazzino)
 // materiali ordinati nei DDT di acquisto, installati nei rapportini, spostati, e quanto è rimasto.
@@ -46,6 +47,9 @@ async function perId<T>(tabella: string, select: string, campo: string, ids: num
   }
   return out;
 }
+
+const oggi = () => dataIso(new Date())!;
+const primaDi = (d: string) => { const x = new Date(d); x.setDate(x.getDate() - 14); return dataIso(x)!; };
 
 // Periodi già pronti
 const lunedi = (d: Date) => { const x = new Date(d); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
@@ -108,7 +112,9 @@ export default function MaterialiTecnici() {
       type Mov = { id: number; data: string; materiale_id: number | null; descrizione: string | null; unita_misura: string | null; quantita: number; da_tecnico_id: number | null; a_tecnico_id: number | null };
       const [ddt, rap, mov] = await Promise.all([
         tutte<Ddt>(() => supabase.from("ddt_acquisto").select("id, data, numero_ddt, tecnico_id, fornitore:fornitori(nome)").gte("data", dal).lte("data", al).is("eliminato_il", null).order("id") as never),
-        tutte<Rap>(() => supabase.from("rapporti").select("id, data, numero, tecnico_id").gte("data", dal).lte("data", al).is("eliminato_il", null).order("id") as never),
+        // Anche i rapportini delle 2 settimane prima e quelli fatti dopo il periodo (fino a oggi): il materiale ordinato
+        // nel periodo spesso si monta dopo (o il DDT arriva dopo il lavoro)
+        tutte<Rap>(() => supabase.from("rapporti").select("id, data, numero, tecnico_id").gte("data", primaDi(dal)).lte("data", al > oggi() ? al : oggi()).is("eliminato_il", null).order("id") as never),
         tutte<Mov>(() => supabase.from("movimenti_materiali").select("id, data, materiale_id, descrizione, unita_misura, quantita, da_tecnico_id, a_tecnico_id").gte("data", dal).lte("data", al).order("id") as never)
           .catch((e) => { throw new Error(/movimenti_materiali/.test(String(e.message)) ? "Esegui su Supabase lo script 0030_movimenti_materiali.sql" : e.message); }),
       ]);
@@ -122,12 +128,13 @@ export default function MaterialiTecnici() {
       for (const x of [...righeD, ...righeR, ...mov]) if (x.materiale_id && x.descrizione) matPerDescrizione.set(norm(String(x.descrizione)), Number(x.materiale_id));
       const matDi = (id: number | null, descrizione: string | null) => id ?? (descrizione ? matPerDescrizione.get(norm(descrizione)) ?? null : null);
       const ddtPerId = new Map(ddt.map((d) => [d.id, d]));
+      const nelPeriodo = (p: Rap) => p.data >= dal && p.data <= al;
       const rapPerId = new Map(rap.map((r) => [r.id, r]));
       const reg = new Map<number, Map<string, Riga>>();
-      const riga = (tec: number, materiale_id: number | null, descrizione: string | null, um: string | null, data = "") => {
+      const riga = (tec: number, materiale_id: number | null, descrizione: string | null, um: string | null, data = "", chiave?: string) => {
         const t = reg.get(tec) ?? new Map<string, Riga>();
         reg.set(tec, t);
-        const k = chiaveDi(materiale_id, descrizione);
+        const k = chiave ?? chiaveDi(materiale_id, descrizione);
         let r = t.get(k);
         if (!r) {
           r = { chiave: k, materiale_id, descrizione: String(descrizione ?? "").trim() || "(senza descrizione)", um: String(um ?? ""), ordinato: 0, installato: 0, ricevuto: 0, spostato: 0, ddt: [], rapportini: [], ultima: "", fornitori: [] };
@@ -146,11 +153,25 @@ export default function MaterialiTecnici() {
         const nome = `DDT ${d.numero_ddt ?? ""} del ${dataIt(d.data)}${d.fornitore?.nome ? ` (${d.fornitore.nome})` : ""}`;
         if (!r.ddt.includes(nome)) r.ddt.push(nome);
       }
+      // Materiali ordinati nel periodo: un rapportino che ha lo stesso materiale scritto in modo un po' diverso
+      // (o collegato a un altro articolo di magazzino con la stessa descrizione) si conta su quello ordinato
+      const ordinati = new Map<string, { id: number; descrizione: string; chiave: string }>();
+      for (const t of reg.values()) for (const r of t.values()) if (!ordinati.has(r.chiave)) ordinati.set(r.chiave, { id: ordinati.size + 1, descrizione: r.descrizione, chiave: r.chiave });
+      const listaOrdinati = [...ordinati.values()];
+      const esiste = (k: string) => [...reg.values()].some((t) => t.has(k));
+      const chiaveRap = (x: RigaR) => {
+        const k = chiaveDi(matDi(x.materiale_id, x.descrizione), x.descrizione);
+        if (esiste(k) || !x.descrizione) return k;
+        const simile = ugualePerDescrizione(String(x.descrizione), listaOrdinati) as unknown as { chiave: string } | null;
+        return simile?.chiave ?? k;
+      };
+      const dopo: RigaR[] = [];
       for (const x of righeR) {
         if (!(n(x.quantita) > 0)) continue;
         const p = rapPerId.get(x.rapporto_id);
         if (!p || p.tecnico_id === null) continue;
-        const r = riga(p.tecnico_id, matDi(x.materiale_id, x.descrizione), x.descrizione, x.unita_misura, p.data);
+        if (!nelPeriodo(p)) { dopo.push(x); continue; }
+        const r = riga(p.tecnico_id, matDi(x.materiale_id, x.descrizione), x.descrizione, x.unita_misura, p.data, chiaveRap(x));
         r.installato += n(x.quantita);
         const nome = `Rapportino ${p.numero ?? ""} del ${dataIt(p.data)}`;
         if (!r.rapportini.includes(nome)) r.rapportini.push(nome);
@@ -175,6 +196,23 @@ export default function MaterialiTecnici() {
             for (const d of da.r.ddt) if (!prende.r.ddt.includes(d)) prende.r.ddt.push(d);
             if (!(resto(prende.r) < 0)) break;
           }
+        }
+      }
+      // Rapportini fuori dal periodo: scalano solo il materiale ordinato nel periodo e non ancora installato
+      // (prima del tecnico che ha fatto il rapportino, poi del Magazzino, poi degli altri)
+      for (const x of dopo) {
+        const p = rapPerId.get(x.rapporto_id)!;
+        const voci = perChiave.get(chiaveRap(x)) ?? [];
+        let q = n(x.quantita);
+        const ordine = [...voci].sort((a, b) => Number(b.tec === p.tecnico_id) - Number(a.tec === p.tecnico_id) || Number(b.tec === MAGAZZINO) - Number(a.tec === MAGAZZINO));
+        for (const v of ordine) {
+          const presa = Math.min(q, resto(v.r));
+          if (!(presa > 0)) continue;
+          v.r.installato += presa; q -= presa;
+          const nome = `Rapportino ${p.numero ?? ""} del ${dataIt(p.data)}${v.tec !== p.tecnico_id ? " (altro tecnico)" : ""}`;
+          if (!v.r.rapportini.includes(nome)) v.r.rapportini.push(nome);
+          if (p.data > v.r.ultima) v.r.ultima = p.data;
+          if (!(q > 0)) break;
         }
       }
       if (attivo) setRegistro(reg);
@@ -267,7 +305,7 @@ export default function MaterialiTecnici() {
   return (
     <div className="pagina-registro">
       <div className="testata"><h1><span className="icona-titolo"><PackageSearch size={20} strokeWidth={2} /></span>Materiali per tecnico</h1></div>
-      <p className="piccolo">Per il periodo scelto: materiali <b>ordinati</b> nei DDT di acquisto di ogni tecnico, <b>installati</b> nei suoi rapportini e <b>rimasti</b>. I DDT senza tecnico vanno al Magazzino. I rimasti si possono spostare in Magazzino, a un altro tecnico o dentro un suo rapportino.</p>
+      <p className="piccolo">Per il periodo scelto: materiali <b>ordinati</b> nei DDT di acquisto di ogni tecnico, <b>installati</b> nei suoi rapportini e <b>rimasti</b>. I DDT senza tecnico vanno al Magazzino. I rapportini fatti dopo il periodo (fino a oggi) o nelle 2 settimane prima scalano il materiale ordinato nel periodo. I rimasti si possono spostare in Magazzino, a un altro tecnico o dentro un suo rapportino.</p>
 
       <div className="periodo-registro">
         {[["settimana", "Questa settimana"], ["settimana-scorsa", "Settimana scorsa"], ["mese", "Questo mese"], ["mese-scorso", "Mese scorso"]].map(([k, t]) => (
