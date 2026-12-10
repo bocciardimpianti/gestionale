@@ -850,11 +850,12 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
 
   // Totali in fondo alla scheda (Pagamento in contanti … Totale)
   const piedeTotali = () => {
-    const piede = cfg.piede && senzaPrezzi(cfg.piede, vedePrezzi);
+    const ufficio = profilo?.ruolo === "admin" || ["Titolare", "Amministrativo"].includes(String(profilo?.mansione ?? ""));
+    const piede = cfg.piede && senzaPrezzi(cfg.piede, vedePrezzi).filter((c) => (!c.soloUfficio || ufficio) && (!c.mostraSe || c.mostraSe(dati)));
     return !!piede?.length && (
           <div className="piede-totali">
             {piede.map((c) => (
-              <label key={c.chiave} className={`voce-piede${c.tipo === "booleano" ? "" : " valore"}`}>
+              <label key={c.chiave} className={`voce-piede${c.tipo === "booleano" ? "" : " valore"}${c.chiave === "_guadagno" ? (Number(totali._guadagno ?? 0) >= 0 ? " guadagno-si" : " guadagno-no") : ""}`}>
                 <span>{c.etichetta}</span>
                 {c.tipo === "booleano" ? (
                   <input type="checkbox" checked={!!dati[c.chiave]} disabled={!modificabile} onChange={(e) => cambia(c.chiave, e.target.checked)} />
@@ -1397,8 +1398,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
           onScelta={(scelti) => {
             const testo = scelti.map(testoRiferimento).join(SEPARATORE_RIF);
             cambia(sceltaPrev, testo || null);
-            // Il totale dei preventivi scelti si copia nel rapportino (vale solo con "Considera totale preventivo")
-            if (cfg.sezione === "rapporti" && scelti.length) cambia("totale_preventivo", Math.round(scelti.reduce((t, p) => t + Number(p.totale ?? p.imponibile ?? 0), 0) * 100) / 100);
+            // Il totale dei preventivi scelti (senza IVA, come l'imponibile del rapportino) si copia nel rapportino:
+            // vale come totale solo con "Considera totale preventivo", e serve a vedere il guadagno
+            if (cfg.sezione === "rapporti" && scelti.length) cambia("totale_preventivo", Math.round(scelti.reduce((t, p) => t + Number(p.prezzo_scontato ?? p.imponibile ?? p.totale ?? 0), 0) * 100) / 100);
             setStato(testo ? `Riferimento: ${testo}` : "Riferimento al preventivo tolto");
             setSceltaPrev(null);
           }} />

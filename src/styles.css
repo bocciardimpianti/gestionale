@@ -351,6 +351,8 @@ label.interruttore { flex-direction: row; align-items: center; gap: 6px; }
 .voce-piede { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #d4d7dc; background: #fff; font-size: 13px; }
 .voce-piede > span { background: #eef0f3; padding: 4px 16px; }
 .voce-piede input[type="checkbox"] { justify-self: center; align-self: center; }
+.voce-piede.guadagno-si b { color: #1e7e34; }
+.voce-piede.guadagno-no b { color: #c0392b; }
 .voce-piede.valore input, .voce-piede.valore b { border: none; padding: 4px 6px; text-align: right; font-weight: 400; font: inherit; }
 .voce-piede:nth-child(n+3) { grid-column: 3; }
 .voce-piede:nth-child(3) { grid-row: 1; }

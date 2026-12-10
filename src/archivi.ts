@@ -20,6 +20,8 @@ export interface Campo {
   tipo?: "testo" | "area" | "scelta" | "telefono" | "titolo" | "data" | "riferimento" | "ora" | "numero" | "euro" | "booleano" | "foto" | "firma" | "email" | "pdf";
   // Sul telefono il campo va in cima alla scheda (es. il cliente nel rapportino)
   primoSuTelefono?: boolean;
+  // Solo per titolari e amministrazione (admin o mansione Titolare / Amministrativo), es. il guadagno sul preventivo
+  soloUfficio?: boolean;
   // Il campo si vede solo se… (es. i componenti della caldaia solo negli impianti "Caldaie")
   mostraSe?: (dati: Record<string, unknown>) => boolean;
   // Campo evidenziato (classe CSS) finché va ancora compilato, es. il cliente del rapportino
@@ -228,6 +230,9 @@ function totaliRapporto(dati: Record<string, unknown>, righe: Record<string, unk
     imponibile,
     totale_non_approvato: d.nonApprovato,
     _totale: dati.considera_totale_preventivo ? n(dati.totale_preventivo) : imponibile,
+    // Totale del lavoro fatto (materiali, ore, km, diritto di chiamata) e differenza con il preventivo
+    _totale_effettivo: calcolato,
+    _guadagno: Math.round((n(dati.totale_preventivo) - calcolato) * 100) / 100,
     _prezzo_ore: prezzoOre,
     _prezzo_km: prezzoKm,
     _totale_servizi: d.serviziSi,
@@ -831,8 +836,12 @@ export const ARCHIVI: Record<string, Archivio> = {
     piede: [
       { chiave: "pagamento_contanti", etichetta: "Pagamento in contanti", tipo: "booleano" },
       { chiave: "azzera_imponibile", etichetta: "Azzera Imponibile", tipo: "booleano" },
-      { chiave: "considera_totale_preventivo", etichetta: "Considera totale preventivo", tipo: "booleano" },
-      { chiave: "totale_preventivo", etichetta: "Totale Preventivo", tipo: "euro" },
+      // Rapportino di un lavoro a preventivo (solo titolari e amministrazione): si può far valere il totale del
+      // preventivo invece di quello calcolato, e si vede quanto si guadagna rispetto al lavoro effettivo
+      { chiave: "considera_totale_preventivo", etichetta: "Considera totale preventivo", tipo: "booleano", soloUfficio: true },
+      { chiave: "totale_preventivo", etichetta: "Totale Preventivo", tipo: "euro", soloUfficio: true },
+      { chiave: "_totale_effettivo", etichetta: "Totale effettivo (lavoro fatto)", tipo: "euro", solaLettura: true, soloUfficio: true, mostraSe: (d) => n(d.totale_preventivo) > 0 },
+      { chiave: "_guadagno", etichetta: "Guadagno sul preventivo", tipo: "euro", solaLettura: true, soloUfficio: true, mostraSe: (d) => n(d.totale_preventivo) > 0 },
       { chiave: "_totale", etichetta: "Totale", tipo: "euro", solaLettura: true },
       { chiave: "totale_non_approvato", etichetta: "Preventivi non approvati", tipo: "euro", solaLettura: true },
     ],

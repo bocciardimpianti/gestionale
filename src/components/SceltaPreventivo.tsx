@@ -6,7 +6,7 @@ import { COLORI_STATO, euro } from "./Griglia";
 // Rapportino → "Rif. Preventivo": i preventivi del cliente con i dettagli (data, totale, stato, materiali);
 // se ne spuntano uno o più e diventano il riferimento del rapportino (separati da "; ").
 
-type Prev = { id: number; data: string; numero: string | null; totale: number | null; imponibile: number | null; stato: string | null; note: string | null; cliente?: { nome: string } | null };
+type Prev = { id: number; data: string; numero: string | null; totale: number | null; imponibile: number | null; prezzo_scontato?: number | null; stato: string | null; note: string | null; cliente?: { nome: string } | null };
 type Riga = { descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null };
 
 export type PreventivoScelto = Prev;
@@ -38,7 +38,7 @@ export default function SceltaPreventivo({ clienteId, nomeCliente, attuale, onSc
 
   useEffect(() => {
     setElenco(null);
-    let q = supabase.from("preventivi").select("id, data, numero, totale, imponibile, stato, note, cliente:clienti(nome)").is("eliminato_il", null).order("data", { ascending: false }).limit(tutti ? 300 : 200);
+    let q = supabase.from("preventivi").select("id, data, numero, totale, imponibile, prezzo_scontato, stato, note, cliente:clienti(nome)").is("eliminato_il", null).order("data", { ascending: false }).limit(tutti ? 300 : 200);
     if (!tutti && clienteId) q = q.eq("cliente_id", clienteId);
     q.then(({ data, error }) => { if (error) setErrore(error.message); setElenco((data ?? []) as unknown as Prev[]); });
   }, [tutti, clienteId]);
