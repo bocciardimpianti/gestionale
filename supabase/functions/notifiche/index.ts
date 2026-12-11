@@ -66,7 +66,7 @@ Deno.serve(async (req) => {
         return risposta({ chiave: chiavi!.pubblica });
 
       case "prova": {
-        const inviate = await invia([io.id], { titolo: "Notifiche attive", testo: "Su questo dispositivo arriveranno gli avvisi delle richieste di intervento.", url: SITO });
+        const inviate = await invia([io.id], { titolo: "Notifiche attive", testo: "Su questo dispositivo arriveranno gli avvisi delle richieste di intervento e dei preventivi dei fornitori.", url: SITO });
         return risposta({ inviate });
       }
 

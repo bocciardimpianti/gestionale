@@ -10,8 +10,12 @@
 //   PROGETTI_DRIVE_CARTELLA = (facoltativo) l'ID della cartella "Progetti clienti"
 // Le cartelle Drive vanno condivise (come Visualizzatore) con l'e-mail del service account.
 //
+// Preventivi dei fornitori nuovi (sottocartella "Preventivi fornitori"): notifica sul telefono (Web Push) a chi
+// può vedere la sezione Preventivi fornitori (admin e utenti con il permesso). Usa le chiavi della funzione "notifiche".
+//
 // Pubblicare con "Verify JWT" disattivato: la funzione legge solo la cartella e non restituisce dati dei DDT.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import webpush from "npm:web-push@3.6.7";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -23,6 +27,39 @@ const json = (body: unknown, status = 200) =>
 const CARTELLA = Deno.env.get("DDT_DRIVE_CARTELLA") || "1hWqYSfkbZvu3kzrp8EGm5V3F_tkadM0t";
 const PROGETTI = Deno.env.get("PROGETTI_DRIVE_CARTELLA") || "1FpW8u3DFjcLt22frVUj6k-wES0O3Cdvp";
 const MAX_BYTE = 45 * 1024 * 1024;
+const SITO = "https://bocciardimpianti.github.io/gestionale/";
+
+// Notifica dei preventivi dei fornitori appena arrivati (se le notifiche non sono configurate, non fa niente)
+async function avvisaPreventivi(db: ReturnType<typeof createClient>, nomi: string[]) {
+  if (!nomi.length) return 0;
+  const { data: chiavi } = await db.from("chiavi_notifiche").select("pubblica, privata").eq("id", 1).maybeSingle();
+  if (!chiavi) return 0;
+  webpush.setVapidDetails(SITO, chiavi.pubblica, chiavi.privata);
+  const [{ data: admin }, { data: conPermesso }] = await Promise.all([
+    db.from("profili").select("id").eq("ruolo", "admin").eq("attivo", true),
+    db.from("permessi").select("utente_id").eq("sezione", "preventivi_fornitori").eq("vedere", true),
+  ]);
+  const ids = [...new Set([...(admin ?? []).map((p) => p.id as string), ...(conPermesso ?? []).map((p) => p.utente_id as string)])];
+  if (!ids.length) return 0;
+  const { data: attivi } = await db.from("profili").select("id").in("id", ids).eq("attivo", true);
+  const { data: iscrizioni } = await db.from("push_iscrizioni").select("id, endpoint, p256dh, auth").in("utente_id", (attivi ?? []).map((p) => p.id as string));
+  const pulito = (n: string) => n.replace(/\.pdf$/i, "").replace(/\s+/g, " ").trim();
+  const messaggio = nomi.length === 1
+    ? { titolo: "Nuovo preventivo da fornitore", testo: pulito(nomi[0]).slice(0, 160) }
+    : { titolo: `${nomi.length} nuovi preventivi da fornitori`, testo: nomi.slice(0, 4).map(pulito).join(" · ").slice(0, 200) };
+  let inviate = 0;
+  await Promise.all((iscrizioni ?? []).map(async (s) => {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+        JSON.stringify({ ...messaggio, url: `${SITO}#/s/preventivi_fornitori`, tag: `preventivi-fornitori-${Date.now()}` }), { TTL: 86400, urgency: "high" });
+      inviate++;
+    } catch (e) {
+      const codice = (e as { statusCode?: number }).statusCode;
+      if (codice === 404 || codice === 410) await db.from("push_iscrizioni").delete().eq("id", s.id);
+    }
+  }));
+  return inviate;
+}
 
 const b64url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const testo64 = (s: string) => b64url(new TextEncoder().encode(s));
@@ -82,6 +119,7 @@ async function progetti(token: string, db: ReturnType<typeof createClient>) {
   }
   let nuovi = 0;
   const errori: string[] = [];
+  const preventivi: string[] = [];
   for (const f of files.filter((f) => !visti.has(f.id)).slice(0, 40)) {
     // Documenti e fogli Google: salvati in PDF; gli altri file come sono
     const google = f.mimeType.startsWith("application/vnd.google-apps.");
@@ -111,9 +149,10 @@ async function progetti(token: string, db: ReturnType<typeof createClient>) {
     // Script 0066 non ancora eseguito: si salva senza la mail
     if (error && /mail/.test(error.message) && mail) ({ error } = await db.from("progetti_file").insert(riga));
     if (error && !/duplicate|unique/i.test(error.message)) { errori.push(`${f.name}: ${error.message}`); continue; }
-    if (!error) nuovi++;
+    if (!error) { nuovi++; if (/^preventivi fornitori/i.test(f.cartella)) preventivi.push(nome); }
   }
-  return { nuovi, errori };
+  const notificati = await avvisaPreventivi(db, preventivi).catch(() => 0);
+  return { nuovi, errori, preventivi: preventivi.length, notificati };
 }
 
 Deno.serve(async (req) => {

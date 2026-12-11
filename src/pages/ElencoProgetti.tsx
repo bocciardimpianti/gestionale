@@ -6,6 +6,7 @@ import { apriProgetto, eRecente, EVENTO_PROGETTI, EVENTO_VISTI, iconaCategoria, 
 import { NOMI_CATEGORIE } from "../components/ProgettiCliente";
 import Autocompleta from "../components/Autocompleta";
 import MailProgetto from "../components/MailProgetto";
+import BannerNotifiche from "../components/BannerNotifiche";
 
 // Sezioni del menu (DOCUMENTI):
 //  - "Preventivi fornitori": i preventivi e le offerte mandati per mail dai fornitori, raggruppati per fornitore;
@@ -110,6 +111,7 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
   const quanti = (f: Filtro) => (righe ?? []).filter((x) => f === "tutti" || (f === "assegnati") === assegnato(x)).length;
   return (
     <div className="pagina-progetti">
+      {preventivi && <BannerNotifiche cosa="preventivi" />}
       <div className="testata">
         <h1><span className="icona-titolo">{preventivi ? <FileStack size={20} /> : <FolderOpen size={20} />}</span>{preventivi ? "Preventivi fornitori" : "Progetti e documenti"}</h1>
         <div className="ricerca">

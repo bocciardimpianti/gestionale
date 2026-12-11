@@ -21,7 +21,10 @@ function istruzioniSblocco() {
 }
 
 // Riquadro per attivare su questo dispositivo gli avvisi delle richieste di intervento
-export default function BannerNotifiche() {
+export default function BannerNotifiche({ cosa = "richieste" }: { cosa?: "richieste" | "preventivi" }) {
+  const testi = cosa === "preventivi"
+    ? { attive: "Su questo dispositivo ricevi gli avvisi dei nuovi preventivi dei fornitori (e delle richieste).", domanda: "Vuoi essere avvisato sul telefono quando arriva un preventivo da un fornitore?" }
+    : { attive: "Su questo dispositivo ricevi gli avvisi delle nuove richieste.", domanda: "Vuoi essere avvisato sul telefono quando arriva una richiesta?" };
   const [stato, setStato] = useState<StatoNotifiche | null>(null);
   const [messaggio, setMessaggio] = useState("");
   const [inCorso, setInCorso] = useState(false);
@@ -53,7 +56,7 @@ export default function BannerNotifiche() {
   if (stato === "attive")
     return (
       <div className="banner-notifiche attive">
-        <Bell size={18} /> <span>Su questo dispositivo ricevi gli avvisi delle nuove richieste.</span>
+        <Bell size={18} /> <span>{testi.attive}</span>
         <button type="button" className="link" onClick={async () => { await disattivaNotifiche(); setMessaggio("Notifiche disattivate su questo dispositivo."); aggiorna(); }}>Disattiva</button>
         {messaggio && <span className="piccolo">{messaggio}</span>}
       </div>
@@ -68,7 +71,7 @@ export default function BannerNotifiche() {
         <span className="istruzioni-notifiche">{istruzioniSblocco()}</span>
       ) : (
         <>
-          <span>Vuoi essere avvisato sul telefono quando arriva una richiesta?</span>
+          <span>{testi.domanda}</span>
           <button type="button" className="btn blu" disabled={inCorso} onClick={attiva}>{inCorso ? "Attivazione…" : "Attiva notifiche"}</button>
         </>
       )}
