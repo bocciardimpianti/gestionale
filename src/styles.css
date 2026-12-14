@@ -2794,3 +2794,14 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .mail-link-testi .piccolo { max-width: 300px; font-size: 11px; }
 .mail-link-voce svg { width: 13px; height: 13px; flex: none; }
 .mail-link-testi > * { flex: none !important; }
+
+/* Invio del preventivo al cliente: e-mail e WhatsApp */
+.invia-preventivo { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.invia-preventivo .btn { display: inline-flex; align-items: center; gap: 6px; color: #fff; border: none; border-radius: 8px; padding: 6px 12px; font-weight: 600; }
+.invia-preventivo .invia-mail { background: linear-gradient(135deg, #3d8bfd, #1f5fbf); }
+.invia-preventivo .invia-whatsapp { background: linear-gradient(135deg, #2fd46b, #128c4a); }
+.invia-preventivo .btn:hover:not(:disabled) { filter: brightness(1.08); }
+.invia-preventivo .btn:disabled { opacity: .65; }
+.invia-preventivo .stato-invio { font-size: 12px; color: #2c6e49; flex-basis: 100%; }
+.invia-preventivo .stato-invio.errore { color: #c0392b; }
+.riga-invio { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }

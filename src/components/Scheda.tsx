@@ -27,6 +27,9 @@ import Autocompleta from "./Autocompleta";
 import ProgettiCliente from "./ProgettiCliente";
 import DividiRapportino from "./DividiRapportino";
 import { totaliDivisi } from "../dividiRapportino";
+import InviaPreventivo, { type DatiInvio } from "./InviaPreventivo";
+import { htmlImpaginato } from "../inviaPreventivo";
+import type { PreventivoImpaginato as Impaginato } from "../stampe";
 
 interface Props {
   cfg: Archivio;
@@ -1100,6 +1103,11 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
   const stampa = async () => {
     const finestra = window.open("", "_blank");
     if (!finestra) return setStato("Errore: il browser ha bloccato la finestra di stampa");
+    finestra.document.write(await htmlStampa());
+    finestra.document.close();
+  };
+  // Pagina di stampa del documento (HTML)
+  const htmlStampa = async () => {
     // Dati dei record collegati (es. P.IVA ed e-mail del cliente) come "cliente_piva", "cliente_email"
     const collegati: Record<string, unknown> = {};
     for (const col of cfg.colonne.filter((c) => c.riferimento)) {
@@ -1113,8 +1121,24 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     else if (typeof firma === "string" && firma) {
       collegati._firma_url = await urlFirmato(cfg.sezione, firma);
     }
-    finestra.document.write(cfg.stampa!({ ...dati, ...totali, ...testoRifNomi(), ...collegati }, righe, !vedePrezzi));
-    finestra.document.close();
+    return cfg.stampa!({ ...dati, ...totali, ...testoRifNomi(), ...collegati }, righe, !vedePrezzi);
+  };
+  // Preventivo da mandare al cliente (e-mail / WhatsApp): prima si salvano le modifiche; se è impaginato si manda quello
+  const preparaInvio = async (): Promise<DatiInvio | null> => {
+    if (modificabile && modificata.current) {
+      await salva();
+      if (modificata.current) { setStato("Errore: il preventivo non è stato salvato, non si può mandare"); return null; }
+    }
+    const id = Number(valori.id);
+    const { data: r } = await supabase.from("preventivi").select("numero, data, cliente_id, impaginato").eq("id", id).maybeSingle();
+    const cliente = testoRifNomi().cliente ?? String(dati.cliente ?? "");
+    const giorno = r?.data ? String(r.data).split("-").reverse().join("/") : "";
+    const titolo = `Preventivo${r?.numero ? ` n. ${r.numero}` : ""}${giorno ? ` del ${giorno}` : ""}`;
+    const imp = r?.impaginato as Impaginato | null;
+    const html = imp?.soluzioni?.length
+      ? await htmlImpaginato({ cliente, data: r?.data, titolo: `${titolo} ${cliente}`.trim() }, imp)
+      : await htmlStampa();
+    return { id, titolo, html, clienteId: r?.cliente_id ?? dati.cliente_id, cliente };
   };
 
   // Nomi dei record collegati (es. cliente, tecnico) per la stampa
@@ -1214,7 +1238,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                 {profilo?.ruolo === "admin" ? "Amministrazione" : profilo?.nome || profilo?.email}
               </span>
               <span className="comandi-piede">
-                {/* Azioni principali come pulsanti ben visibili (es. "Prendi in carico") */}
+                {/* Preventivo al cliente: e-mail e WhatsApp */}
+                {cfg.sezione === "preventivi" && !nuovo && !nelCestino && !!valori.id && <InviaPreventivo prepara={preparaInvio} />}
+                                {/* Azioni principali come pulsanti ben visibili (es. "Prendi in carico") */}
                 {!nelCestino && cfg.azioniScheda?.filter((a) => a.inEvidenza && (!a.mostra || a.mostra({ ...valori, ...dati, ...testoRifNomi() }))).map((a, i) => {
                   const d = { ...valori, ...dati, ...testoRifNomi() };
                   return (

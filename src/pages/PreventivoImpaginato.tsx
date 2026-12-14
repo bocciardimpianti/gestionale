@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Eye, FileText, Plus, Printer, Save, Trash2 } from "
 import { dataIso, leggiTutto, registra, supabase } from "../supabase";
 import { useAuth } from "../auth";
 import Autocompleta from "../components/Autocompleta";
+import InviaPreventivo, { type DatiInvio } from "../components/InviaPreventivo";
 import MicDettatura from "../components/MicDettatura";
 import { impaginatoDaConfigurazione, type Configurazione } from "../impaginaGuidato";
 import { ARCHIVI } from "../archivi";
@@ -216,6 +217,17 @@ export default function PreventivoImpaginato() {
     try { localStorage.removeItem(chiaveBozza); localStorage.removeItem(`bozza-impaginato:${r.data.id}`); } catch { /* niente */ }
     await registra(id ? "preventivo_impaginato_modificato" : "preventivo_impaginato_creato", { id: r.data.id, oggetto: ogg });
     setStato(`Preventivo salvato (${ogg}).`);
+    return Number(r.data.id);
+  };
+
+  // Invio al cliente (e-mail / WhatsApp): prima si salva, poi si manda il PDF impaginato
+  const preparaInvio = async (): Promise<DatiInvio | null> => {
+    const nid = modificato || !id ? await salva() : id;
+    if (!nid) return null;
+    const giorno = data ? data.split("-").reverse().join("/") : "";
+    const titolo = `Preventivo${oggetto.trim() ? ` ${oggetto.trim()}` : ""}${giorno ? ` del ${giorno}` : ""}`;
+    const html = htmlPreventivoImpaginato({ cliente: testoCliente.trim(), data, titolo: `${titolo} ${testoCliente.trim()}`.trim() }, p, piede, false);
+    return { id: nid, titolo, html, clienteId: cliente?.id ?? null, cliente: testoCliente.trim() };
   };
 
   const salvaPiede = async () => {
@@ -323,6 +335,7 @@ export default function PreventivoImpaginato() {
         <span style={{ flex: 1 }} />
         <button type="button" className="btn grigio" onClick={() => finestra(false)}><Eye size={15} /> Anteprima</button>
         <button type="button" className="btn grigio" onClick={() => finestra(true)}><Printer size={15} /> Stampa / PDF</button>
+        <InviaPreventivo prepara={preparaInvio} />
         <button type="button" className="btn blu" disabled={inCorso} onClick={salva}><Save size={15} /> {inCorso ? "Salvataggio…" : "Salva"}</button>
       </div>
     </div>

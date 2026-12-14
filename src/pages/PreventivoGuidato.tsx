@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import InviaPreventivo, { type DatiInvio } from "../components/InviaPreventivo";
+import { htmlImpaginato } from "../inviaPreventivo";
+import type { PreventivoImpaginato } from "../stampe";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Copy, FileText, LogOut, Minus, Package, Plus, Printer, Save, Trash2 } from "lucide-react";
 import { cancellaBozza, leggiBozza, salvaBozza } from "../bozzaPreventivo";
@@ -355,6 +358,12 @@ export default function PreventivoGuidato() {
     if (!foglio) return;
     const finestra = window.open("", "_blank");
     if (!finestra) return setErrore("Il browser ha bloccato la finestra di stampa");
+    finestra.document.write(await htmlStampa());
+    finestra.document.close();
+  };
+  // Pagina di stampa del foglio (HTML)
+  const htmlStampa = async () => {
+    if (!foglio) return "";
     const { data: c } = cliente ? await supabase.from("clienti").select("nome, indirizzo_fatturazione, piva, codice_fiscale, email").eq("id", cliente.id).maybeSingle() : { data: null };
     // Ogni ambiente: riga del titolo (con il suo totale se i prezzi delle voci sono nascosti), poi le voci
     const righe = foglio.ambienti.flatMap((a) => [
@@ -364,11 +373,21 @@ export default function PreventivoGuidato() {
         prezzo: prezziVoci ? v.prezzo : null, totale: prezziVoci ? r2(v.prezzo * v.quantita) : null,
       })),
     ]);
-    finestra.document.write(stampaPreventivo({
+    return stampaPreventivo({
       numero: oggetto, data, cliente: c?.nome ?? testoCliente, cliente_indirizzo_fatturazione: c?.indirizzo_fatturazione, cliente_piva: c?.piva,
       cliente_codice_fiscale: c?.codice_fiscale, cliente_email: c?.email, sconto: numero(sconto) || 0, iva: numero(iva) || 0, ...totali,
-    }, righe));
-    finestra.document.close();
+    }, righe);
+  };
+  // Invio al cliente (e-mail / WhatsApp): prima si salva; se il preventivo è già impaginato si manda quello
+  const preparaInvio = async (): Promise<DatiInvio | null> => {
+    const nid = modificato || !id ? await salva() : id;
+    if (!nid) return null;
+    const { data: r } = await supabase.from("preventivi").select("impaginato").eq("id", nid).maybeSingle();
+    const giorno = data ? String(data).split("-").reverse().join("/") : "";
+    const titolo = `Preventivo${oggetto.trim() ? ` ${oggetto.trim()}` : ""}${giorno ? ` del ${giorno}` : ""}`;
+    const imp = r?.impaginato as PreventivoImpaginato | null;
+    const html = imp?.soluzioni?.length ? await htmlImpaginato({ cliente: testoCliente.trim(), data, titolo }, imp) : await htmlStampa();
+    return { id: nid, titolo, html, clienteId: cliente?.id ?? null, cliente: testoCliente.trim() };
   };
 
   // ---- Scelta del tipo ----
@@ -582,6 +601,7 @@ export default function PreventivoGuidato() {
           {id && !modificato && <button className="link" onClick={() => naviga(`/s/preventivi?apri=${id}`)}>Apri il preventivo</button>}
           <label className="riga-check"><input type="checkbox" checked={prezziVoci} onChange={(e) => setPrezziVoci(e.target.checked)} /> Stampa con i prezzi delle singole voci</label>
           <button className="btn grigio" onClick={stampa}><Printer size={16} /> Stampa</button>
+          <div className="riga-invio"><span className="piccolo">Manda al cliente:</span> <InviaPreventivo prepara={preparaInvio} /></div>
           <button className="btn blu" onClick={impagina} title="Preventivo impaginato con logo: stanze con l'elenco dei punti, senza prezzi, totale in fondo"><FileText size={16} /> Impagina</button>
           <button className="btn grigio" onClick={() => setVediMateriali(true)}><Package size={16} /> Materiali da ordinare</button>
         </aside>
