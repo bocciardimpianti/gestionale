@@ -728,7 +728,9 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "numero", titolo: "Numero", excel: "Numero", larghezza: 44 },
       { chiave: "cliente", titolo: "Nome cliente", excel: "Nome cliente", larghezza: 177, riferimento: { campo: "cliente_id", tabella: "clienti" } },
       { chiave: "stato", titolo: "Stato documento", excel: "Stato documento", larghezza: 41 },
-      { chiave: "tecnico", titolo: "Tecnico", excel: "Tecnico", larghezza: 131, riferimento: { campo: "tecnico_id", tabella: "tecnici" }, classe: "cella-tecnico" },
+      // Rapportini vecchi (ReportOne) senza tecnico collegato: si mostra il nome scritto allora
+      { chiave: "tecnico", titolo: "Tecnico", excel: "Tecnico", larghezza: 131, riferimento: { campo: "tecnico_id", tabella: "tecnici" }, classe: "cella-tecnico",
+        valore: (r) => r.tecnico || r.tecnico_vecchio || "" },
       { chiave: "tecnico_vecchio", titolo: "Tecnico Vecchio", excel: "Tecnico Vecchio", larghezza: 70, classe: "cella-tecnico" },
       { chiave: "attivita", titolo: "Attività svolte", excel: "Attività svolte", larghezza: 202 },
       { chiave: "imponibile", titolo: "Imponibile", excel: "Imponibile", larghezza: 74, tipo: "euro", somma: true },
