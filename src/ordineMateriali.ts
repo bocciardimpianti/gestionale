@@ -4,7 +4,9 @@
 
 const FRAZ = String.raw`(?:[1357]\/8|[13]\/4|1\/2)`;
 // pollici (con o senza intero davanti: 1 1/4, 1.1/4, 1"1/4) oppure numeri
-const MISURA = new RegExp(String.raw`(?<![\d\/.,])(?:(\d{1,2})(?:[ .]|"\s?))?(${FRAZ})(?![\d\/])"?|(?<![\d\/])(\d+(?:[.,]\d+)?)("?)`, "g");
+let misura: RegExp | null = null;
+// creata solo quando serve: su Safari vecchi (iOS < 16.4) il lookbehind non esiste e non deve bloccare l'app
+const MISURA_SRC = () => misura ??= new RegExp(String.raw`(?<![\d\/.,])(?:(\d{1,2})(?:[ .]|"\s?))?(${FRAZ})(?![\d\/])"?|(?<![\d\/])(\d+(?:[.,]\d+)?)("?)`, "g");
 const RANGO_MF: [RegExp, number][] = [
   [/(?:^|[\s"\d])(?:M\/F|M-F|MF)(?![A-Z])|"M X [^ ]+"F/, 0],
   [/(?:^|[\s"\d])(?:F\/M|F-M|FM)(?![A-Z])|"F X [^ ]+"M/, 1],
@@ -19,7 +21,7 @@ const UNITA = new Set(["X", "MM", "MT", "CM", "ML", "M", "F", "MF", "FM", "FF", 
 export function chiaveOrdineMateriale(descrizione: unknown): string {
   const d = String(descrizione ?? "").toUpperCase().replace(/[”“″]|''/g, '"').replace(/\s+/g, " ").trim();
   const numeri: number[] = [];
-  for (const m of d.matchAll(MISURA)) {
+  for (const m of d.matchAll(MISURA_SRC())) {
     if (m[2]) {
       const [a, b] = m[2].split("/").map(Number);
       numeri.push((Number(m[1] ?? 0) + a / b) * 25.4);
@@ -29,7 +31,7 @@ export function chiaveOrdineMateriale(descrizione: unknown): string {
     }
   }
   // Tipo di articolo: le parole senza misure, unità e sigle M/F
-  const parole = d.replace(MISURA, " ").replace(/[^A-Z0-9À-Ü\/\- ]+/g, " ").split(" ")
+  const parole = d.replace(MISURA_SRC(), " ").replace(/[^A-Z0-9À-Ü\/\- ]+/g, " ").split(" ")
     .filter((w) => w && !UNITA.has(w) && !/^[\d\/]+$/.test(w));
   const base = parole.filter((w) => !COLORE.test(w)).join(" ");
   const colore = parole.filter((w) => COLORE.test(w)).join(" ");

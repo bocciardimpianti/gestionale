@@ -482,7 +482,7 @@ function colonnaDi(c: Cella, colonne: Colonna[]) {
 }
 
 const dataDa = (testo: string) => {
-  const m = testo.match(/(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)/);
+  const m = testo.match(new RegExp(String.raw`(?<!\d)(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)`));
   if (!m) return "";
   const [g, me, a] = [Number(m[1]), Number(m[2]), Number(m[3].length === 2 ? `20${m[3]}` : m[3])];
   if (g < 1 || g > 31 || me < 1 || me > 12 || a < 2000 || a > new Date().getFullYear() + 1) return "";
@@ -544,7 +544,7 @@ function mittenteGenerico(righe: { y: number; pagina: number; el: Scritta[] }[],
   const cella = riga.el.flatMap(cellaDa).find((c) => forma.test(c.s));
   out.nomeFornitore = (cella?.s ?? riga.el.map((e) => e.s.trim()).join(" ")).replace(/\s+/g, " ").trim();
   // La partita IVA stampata più vicino alla ragione sociale
-  const candidati = prima.flatMap((r, i) => [...r.el.map((e) => e.s).join(" ").matchAll(/(?<!\d)(?:IT\s?)?(\d{11})(?!\d)/gi)].map((m) => ({ piva: m[1], distanza: Math.abs(i - iRiga) })));
+  const candidati = prima.flatMap((r, i) => [...r.el.map((e) => e.s).join(" ").matchAll(new RegExp(String.raw`(?<!\d)(?:IT\s?)?(\d{11})(?!\d)`, "gi"))].map((m) => ({ piva: m[1], distanza: Math.abs(i - iRiga) })));
   out.pivaFornitore = candidati.sort((a, b) => a.distanza - b.distanza)[0]?.piva ?? "";
 }
 

@@ -44,20 +44,20 @@ const passi: { r: Regola; f: (d: string) => string }[] = [
     .replace(/\bRACC\.(?=\s|[A-Z])/g, "RACCORDO ").replace(/\bRID\.?(?= )/g, "RIDUZIONE").replace(/\bRIDUZ\.?(?= )/g, "RIDUZIONE")
     .replace(/\bFLESSIB\.?(?= )/g, "FLESSIBILE").replace(/\bMANIC\.?(?= )/g, "MANICOTTO").replace(/\bVALV\.?(?= )/g, "VALVOLA")
     .replace(/\bIRRIGAZ\.(?=\s|$)/g, "IRRIGAZIONE")
-    .replace(/(?<=[A-Z]{2}) X (?=[A-Z]{3,})/g, " PER ")
-    .replace(/(?<=\d) X (?=(?:GAS|ACQUA|PEX|RAME|MULTISTRATO|TUBO|CALDAIA|LAVABO|WC|BIDET|SCARICO)\b)/g, " PER ") },
+    .replace(new RegExp(String.raw`(?<=[A-Z]{2}) X (?=[A-Z]{3,})`, "g"), " PER ")
+    .replace(new RegExp(String.raw`(?<=\d) X (?=(?:GAS|ACQUA|PEX|RAME|MULTISTRATO|TUBO|CALDAIA|LAVABO|WC|BIDET|SCARICO)\b)`, "g"), " PER ") },
   // Gradi solo per gli angoli dei raccordi (500 GR di silicone restano grammi)
   { r: "gradi", f: (d) => d.replace(/\b(15|30|45|67|87|88|90|135|180)\s*(?:GR\.?|GRADI)(?![A-Z])/g, "$1°").replace(/(\d)\s+°/g, "$1°") },
   { r: "diametri", f: (d) => d
-    .replace(/(?:\bDIAM\.?|\bDIAMETRO|(?<![A-Z])D\.)\s*(?=\d)/g, "Ø").replace(/Ø\s+(?=\d)/g, "Ø")
+    .replace(new RegExp(String.raw`(?:\bDIAM\.?|\bDIAMETRO|(?<![A-Z])D\.)\s*(?=\d)`, "g"), "Ø").replace(/Ø\s+(?=\d)/g, "Ø")
     .replace(/(\d)\s+MM(?![A-Z0-9²2.])/g, "$1MM")
     .replace(/Ø(\d+(?:[.,]\d+)?)MM\b/g, "Ø$1")                                    // Ø50 MM → Ø50 (Ø è già in mm)
-    .replace(/(?<![A-Z\d"])MM\.?\s*(\d+\/\d+)(?![\d"])/g, "$1MM")                   // MM.130/220 → 130/220mm
-    .replace(/(?<![A-Z\d])CM\.?\s*(\d+(?:[.,]\d+)?(?:-\d+)?)(?![\d\/"])/g, "$1CM")    // CM.30 → 30cm
-    .replace(/(?<![A-WYZ\d"])MM\.?\s*(\d+(?:[.,]\d+)?(?:\s*X\s*\d+(?:[.,]\d+)?)*)(?![\d\/"])/g, "$1MM")
+    .replace(new RegExp(String.raw`(?<![A-Z\d"])MM\.?\s*(\d+\/\d+)(?![\d"])`, "g"), "$1MM")                   // MM.130/220 → 130/220mm
+    .replace(new RegExp(String.raw`(?<![A-Z\d])CM\.?\s*(\d+(?:[.,]\d+)?(?:-\d+)?)(?![\d\/"])`, "g"), "$1CM")    // CM.30 → 30cm
+    .replace(new RegExp(String.raw`(?<![A-WYZ\d"])MM\.?\s*(\d+(?:[.,]\d+)?(?:\s*X\s*\d+(?:[.,]\d+)?)*)(?![\d\/"])`, "g"), "$1MM")
     .replace(/(\d)\s*(?:LT\.?|LITRI)(?![A-Z])/g, "$1LT") },
   { r: "pollici", f: (d) => d
-    .replace(/(?<!°\s?\d{0,2}|(?:\.{2,}|…)\d{0,2})(\d)'(?![A-EG-LN-WYZ'])/g, '$1"')                              // apostrofo come pollici: 1'F X 1'1/2F → 1"F X 1"1/2F
+    .replace(new RegExp(String.raw`(?<!°\s?\d{0,2}|(?:\.{2,}|…)\d{0,2})(\d)'(?![A-EG-LN-WYZ'])`, "g"), '$1"')                              // apostrofo come pollici: 1'F X 1'1/2F → 1"F X 1"1/2F
     .replace(/(\d{1,2})\s*\.\s*(\d\/[248])(?!\d)/g, "$1 $2")              // 1.1/4 → 1 1/4
     .replace(/(\d{1,2})"\s*(\d\/[248])"?/g, "$1 $2\"")                    // 1"1/2 → 1 1/2"
     .replace(new RegExp(String.raw`(?<![\d,.\/])(\d{1,2} ${FRAZ}|${FRAZ})(?![\d\/"])`, "g"), '$1"') // 1/2 → 1/2"
@@ -100,8 +100,8 @@ const passi: { r: Regola; f: (d: string) => string }[] = [
     // tee: tre uscite, quindi FFF / MMM
     if (tee) d = d.replace(new RegExp(String.raw`(${MIS})(FF|MM)(?![A-Z0-9])`, "g"), (t, m: string, l: string) => m + l + l[0]);
     // sigle rimaste senza misura: una sola forma
-    return d.replace(new RegExp(String.raw`(?<![A-Z0-9\/.])(M\/F|M-F|M\.F\.)(?![A-Z0-9\/])`, "g"), "MF").replace(/(?<![A-Z0-9\/.])(F\/F|F-F|F\.F\.)(?![A-Z0-9\/])/g, "FF")
-      .replace(/(?<![A-Z0-9\/.])(F\/M|F-M)(?![A-Z0-9\/])/g, "FM").replace(/(?<![A-Z0-9\/.])(M\/M|M-M|M\.M\.)(?![A-Z0-9\/])/g, "MM");
+    return d.replace(new RegExp(String.raw`(?<![A-Z0-9\/.])(M\/F|M-F|M\.F\.)(?![A-Z0-9\/])`, "g"), "MF").replace(new RegExp(String.raw`(?<![A-Z0-9\/.])(F\/F|F-F|F\.F\.)(?![A-Z0-9\/])`, "g"), "FF")
+      .replace(new RegExp(String.raw`(?<![A-Z0-9\/.])(F\/M|F-M)(?![A-Z0-9\/])`, "g"), "FM").replace(new RegExp(String.raw`(?<![A-Z0-9\/.])(M\/M|M-M|M\.M\.)(?![A-Z0-9\/])`, "g"), "MM");
   } },
   { r: "misure", f: (d) => d
     .replace(/(\d)\s*X\s*(\d)/g, "$1X$2")
@@ -233,10 +233,10 @@ const passi: { r: Regola; f: (d: string) => string }[] = [
       .replace(/\b(F[GS]\d{2}) (O[RM]\d{2})\b/g, "$1$2")                       // FG16 OR16 → FG16OR16
       .replace(/(\d[XG]\d+(?:,\d+)?)mm(?!²)/g, "$1mm²")                         // 4X1mm → 4X1mm²
       .replace(/(\d)\s?MMQ\.?(?=\s|$)/g, "$1mm²")                                 // 0,50MMQ → 0,50mm²
-      .replace(/(?<![\w,.\/+])(\d{1,2}[XG]\d+(?:,\d+)?)(?=\s|$|\+)/g, "$1mm²")  // 5X1,5 → 5X1,5mm²
+      .replace(new RegExp(String.raw`(?<![\w,.\/+])(\d{1,2}[XG]\d+(?:,\d+)?)(?=\s|$|\+)`, "g"), "$1mm²")  // 5X1,5 → 5X1,5mm²
       .replace(/(\d),(\d)0(?=mm²)/g, "$1,$2").replace(/(\d),00?(?=mm²)/g, "$1")  // 1,50mm² → 1,5mm²; 1,00mm² → 1mm²
-      .replace(/(?<![\d,\/])(300\/500|450\/750)(?![\dV])/g, "$1V")              // 450/750 → 450/750V
-      .replace(/0,6\/1KV/g, "0,6/1kV").replace(/(?<![\d,])0,6\/1(?!kV|[\d,.])/g, "0,6/1kV")
+      .replace(new RegExp(String.raw`(?<![\d,\/])(300\/500|450\/750)(?![\dV])`, "g"), "$1V")              // 450/750 → 450/750V
+      .replace(/0,6\/1KV/g, "0,6/1kV").replace(new RegExp(String.raw`(?<![\d,])0,6\/1(?!kV|[\d,.])`, "g"), "0,6/1kV")
       .replace(/kV(?=\d)/g, "kV ");                                             // 0,6/1kV1MT → 0,6/1kV 1MT
     // tensione dopo la sezione
     const w = c.split(" ");
