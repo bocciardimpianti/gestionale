@@ -2,11 +2,9 @@ import { registra, supabase } from "./supabase";
 import { AZIENDA, htmlPreventivoImpaginato, type PiedePreventivo, type PreventivoImpaginato } from "./stampe";
 import { linkWhatsapp } from "./whatsapp";
 
-// Invio del preventivo al cliente per e-mail o WhatsApp: il preventivo diventa un PDF (come la stampa),
-// il PDF si salva nell'archivio "preventivi" e al cliente arriva un messaggio con il link per vederlo e scaricarlo.
-// Il link resta valido 60 giorni.
-
-const GIORNI_LINK = 60;
+// Invio del preventivo al cliente per e-mail o WhatsApp: il preventivo diventa un PDF (come la stampa) e si manda
+// il FILE PDF con la condivisione del telefono / tablet / PC (si sceglie WhatsApp o la posta e poi il contatto).
+// Dove la condivisione dei file non c'è: il PDF si scarica e si apre la chat / la mail da completare con l'allegato.
 
 export const PIEDE_PREVENTIVO: PiedePreventivo = {
   riga1: `VIA UGO FOSCOLO, 6 - 56029 STAFFOLI (PISA) - TEL. ${AZIENDA.telefono} - E-mail: ${AZIENDA.email}`,
@@ -106,57 +104,43 @@ export async function contattiCliente(clienteId: unknown, nome = ""): Promise<Co
 
 const nomeFile = (s: string) => s.replace(/[^\w\- .àèéìòù]+/gi, "-").replace(/\s+/g, " ").trim().slice(0, 80) || "Preventivo";
 
-/** Salva il PDF nell'archivio e restituisce il link (valido 60 giorni) da mandare al cliente */
-export async function linkPdf(preventivoId: number, pdf: Blob, titolo: string) {
-  const percorso = `inviati/${preventivoId}/${Date.now()}-${nomeFile(titolo).replace(/ /g, "_")}.pdf`;
-  const up = await supabase.storage.from("preventivi").upload(percorso, pdf, { contentType: "application/pdf", upsert: true });
-  if (up.error) throw new Error("PDF non salvato: " + up.error.message);
-  const { data, error } = await supabase.storage.from("preventivi").createSignedUrl(percorso, GIORNI_LINK * 24 * 3600, { download: `${nomeFile(titolo)}.pdf` });
-  if (error || !data) throw new Error("Link non creato: " + (error?.message ?? ""));
-  return data.signedUrl;
-}
-
-export function testoMessaggio(c: Contatti, titolo: string, link: string) {
-  return [
-    `Buongiorno${c.nome ? ` ${c.nome}` : ""},`,
-    `le inviamo il ${titolo.toLowerCase().startsWith("preventivo") ? `p${titolo.slice(1)}` : `preventivo ${titolo}`}.`,
-    `Può vederlo e scaricarlo da qui:`,
-    link,
-    ``,
-    `(il link resta attivo per ${GIORNI_LINK} giorni)`,
-    ``,
-    `Per qualsiasi domanda siamo a disposizione.`,
-    `Cordiali saluti`,
-    `Bocciardi Impianti`,
-    `Tel. ${AZIENDA.telefono} - ${AZIENDA.email}`,
-  ].join("\n");
-}
-
 export type Canale = "mail" | "whatsapp";
 
+/** Il PDF del preventivo come file (nome = titolo) */
+export async function filePdf(html: string, titolo: string) {
+  const pdf = await pdfDaHtml(html);
+  return new File([pdf], `${nomeFile(titolo)}.pdf`, { type: "application/pdf" });
+}
+
+/** Il dispositivo sa condividere un file (telefono, tablet, PC con Chrome/Edge recenti) */
+export const puoCondividere = (f: File) => typeof navigator.canShare === "function" && navigator.canShare({ files: [f] });
+
+const oggettoMail = (titolo: string) => `${titolo} - Bocciardi Impianti`;
+
 /**
- * Prepara il PDF e apre l'e-mail o WhatsApp con il messaggio già scritto.
- * Per WhatsApp la finestra va aperta subito al tocco (altrimenti il browser la blocca): la passa chi chiama.
+ * Manda il file PDF: si apre la condivisione del dispositivo (si sceglie WhatsApp o la posta, poi il cliente).
+ * Va chiamata subito dopo un tocco: se il browser dice che il tocco è "scaduto" lancia "SERVE_TOCCO".
  */
-export async function inviaPreventivo(o: {
-  canale: Canale; preventivoId: number; titolo: string; html: string; contatti: Contatti; finestra?: Window | null;
-  avanzamento?: (s: string) => void;
-}) {
-  const p = o.avanzamento ?? (() => {});
-  p("Preparo il PDF del preventivo…");
-  const pdf = await pdfDaHtml(o.html);
-  p("Salvo il PDF…");
-  const link = await linkPdf(o.preventivoId, pdf, o.titolo);
-  const testo = testoMessaggio(o.contatti, o.titolo, link);
-  if (o.canale === "mail") {
-    const oggetto = `${o.titolo.toLowerCase().startsWith("preventivo") ? o.titolo : `Preventivo ${o.titolo}`} - Bocciardi Impianti`;
-    location.href = `mailto:${encodeURIComponent(o.contatti.email)}?subject=${encodeURIComponent(oggetto)}&body=${encodeURIComponent(testo)}`;
-  } else {
-    const base = linkWhatsapp(o.contatti.telefono) ?? "https://wa.me/";
-    const url = `${base}?text=${encodeURIComponent(testo)}`;
-    if (o.finestra && !o.finestra.closed) o.finestra.location.href = url;
-    else location.href = url;
+export async function condividiPdf(canale: Canale, file: File, titolo: string, c: Contatti, preventivoId: number) {
+  if (puoCondividere(file)) {
+    try {
+      await navigator.share({ files: [file], title: oggettoMail(titolo), ...(canale === "mail" ? { text: `Buongiorno, in allegato il ${titolo.toLowerCase()}.\nCordiali saluti\nBocciardi Impianti - Tel. ${AZIENDA.telefono}` } : {}) });
+    } catch (e) {
+      const nome = (e as Error).name;
+      if (nome === "AbortError") return "annullato";
+      if (nome === "NotAllowedError") throw new Error("SERVE_TOCCO");
+      throw e;
+    }
+    await registra("preventivo_inviato", { id: preventivoId, canale, come: "file" });
+    return "condiviso";
   }
-  await registra("preventivo_inviato", { id: o.preventivoId, canale: o.canale, a: o.canale === "mail" ? o.contatti.email : o.contatti.telefono });
-  return link;
+  // PC senza condivisione: il PDF si scarica, poi si apre la chat o la mail dove allegarlo
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  if (canale === "mail") location.href = `mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(oggettoMail(titolo))}`;
+  else window.open(linkWhatsapp(c.telefono) ?? "https://web.whatsapp.com/", "_blank");
+  await registra("preventivo_inviato", { id: preventivoId, canale, come: "scaricato" });
+  return "scaricato";
 }

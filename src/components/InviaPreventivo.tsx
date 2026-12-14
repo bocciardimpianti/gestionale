@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { Mail } from "lucide-react";
-import { contattiCliente, inviaPreventivo, type Canale } from "../inviaPreventivo";
+import { useRef, useState } from "react";
+import { FileText, Mail } from "lucide-react";
+import { condividiPdf, contattiCliente, filePdf, type Canale, type Contatti } from "../inviaPreventivo";
 
 // Due pulsanti per mandare il preventivo al cliente: per e-mail e su WhatsApp.
-// Il preventivo diventa un PDF; nel messaggio (già scritto, da controllare e inviare) c'è il link per scaricarlo.
+// Il preventivo diventa un PDF e si manda il file: si apre la condivisione del dispositivo (WhatsApp o posta, poi il cliente).
 
 export type DatiInvio = { id: number; titolo: string; html: string; clienteId: unknown; cliente: string };
 
@@ -23,29 +23,40 @@ export default function InviaPreventivo({ prepara, compatto = false }: {
 }) {
   const [inCorso, setInCorso] = useState<Canale | null>(null);
   const [stato, setStato] = useState("");
+  // PDF pronto ma il browser vuole un altro tocco per aprire la condivisione (la preparazione è durata troppo)
+  const [pronto, setPronto] = useState<{ canale: Canale; file: File; d: DatiInvio; c: Contatti } | null>(null);
+  // Ultimo PDF fatto: se il preventivo non è cambiato si riusa (la condivisione parte subito)
+  const ultimo = useRef<{ chiave: string; file: File } | null>(null);
+
+  const manda = async (canale: Canale, file: File, d: DatiInvio, c: Contatti) => {
+    try {
+      const esito = await condividiPdf(canale, file, d.titolo, c, d.id);
+      setPronto(null);
+      setStato(esito === "scaricato"
+        ? `PDF scaricato: allegalo ${canale === "mail" ? "all'e-mail che si è aperta" : "nella chat di WhatsApp che si è aperta"}.`
+        : esito === "condiviso" ? "" : "");
+    } catch (e) {
+      if ((e as Error).message === "SERVE_TOCCO") { setPronto({ canale, file, d, c }); setStato(""); }
+      else setStato("Errore: " + (e as Error).message);
+    }
+  };
 
   const invia = async (canale: Canale) => {
     if (inCorso) return;
-    // WhatsApp si apre in una finestra nuova: va aperta subito, al tocco, se no il browser la blocca
-    const finestra = canale === "whatsapp" ? window.open("", "_blank") : null;
-    finestra?.document.write("<p style='font:16px sans-serif;padding:20px'>Preparo il preventivo per WhatsApp…</p>");
     setInCorso(canale);
     setStato("");
+    setPronto(null);
     try {
       const d = await prepara();
-      if (!d) { finestra?.close(); return; }
-      const contatti = await contattiCliente(d.clienteId, d.cliente);
-      if (canale === "mail" && !contatti.email) {
-        const scritta = prompt(`${contatti.nome || "Il cliente"} non ha l'e-mail in anagrafica. A che indirizzo lo mando?`, "");
-        if (scritta === null) return;
-        contatti.email = scritta.trim();
-      }
-      await inviaPreventivo({ canale, preventivoId: d.id, titolo: d.titolo, html: d.html, contatti, finestra, avanzamento: setStato });
-      setStato(canale === "mail"
-        ? `E-mail pronta${contatti.email ? ` per ${contatti.email}` : ""}: controlla e premi Invia.`
-        : `WhatsApp aperto${contatti.telefono ? "" : " (il cliente non ha il cellulare in anagrafica: scegli tu il contatto)"}: controlla e premi Invia.`);
+      if (!d) return;
+      const chiave = `${d.id}|${d.titolo}|${d.html}`;
+      const [file, c] = await Promise.all([
+        ultimo.current?.chiave === chiave ? ultimo.current.file : filePdf(d.html, d.titolo),
+        contattiCliente(d.clienteId, d.cliente),
+      ]);
+      ultimo.current = { chiave, file };
+      await manda(canale, file, d, c);
     } catch (e) {
-      finestra?.close();
       setStato("Errore: " + (e as Error).message);
     } finally {
       setInCorso(null);
@@ -54,12 +65,17 @@ export default function InviaPreventivo({ prepara, compatto = false }: {
 
   return (
     <span className={`invia-preventivo${compatto ? " compatto" : ""}`}>
-      <button type="button" className="btn invia-mail" disabled={!!inCorso} onClick={() => invia("mail")} title="Manda il preventivo al cliente per e-mail (PDF)">
-        <Mail size={17} /> {inCorso === "mail" ? "Preparo…" : "E-mail"}
+      <button type="button" className="btn invia-mail" disabled={!!inCorso} onClick={() => invia("mail")} title="Manda il PDF del preventivo per e-mail">
+        <Mail size={17} /> {inCorso === "mail" ? "Preparo il PDF…" : "E-mail"}
       </button>
-      <button type="button" className="btn invia-whatsapp" disabled={!!inCorso} onClick={() => invia("whatsapp")} title="Manda il preventivo al cliente su WhatsApp (PDF)">
-        <IconaWhatsapp size={18} /> {inCorso === "whatsapp" ? "Preparo…" : "WhatsApp"}
+      <button type="button" className="btn invia-whatsapp" disabled={!!inCorso} onClick={() => invia("whatsapp")} title="Manda il PDF del preventivo su WhatsApp">
+        <IconaWhatsapp size={18} /> {inCorso === "whatsapp" ? "Preparo il PDF…" : "WhatsApp"}
       </button>
+      {pronto && (
+        <button type="button" className={`btn ${pronto.canale === "mail" ? "invia-mail" : "invia-whatsapp"} pdf-pronto`} onClick={() => manda(pronto.canale, pronto.file, pronto.d, pronto.c)}>
+          <FileText size={17} /> PDF pronto: tocca per inviarlo
+        </button>
+      )}
       {stato && <span className={`stato-invio${stato.startsWith("Errore") ? " errore" : ""}`}>{stato}</span>}
     </span>
   );

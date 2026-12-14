@@ -2805,3 +2805,5 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .invia-preventivo .stato-invio { font-size: 12px; color: #2c6e49; flex-basis: 100%; }
 .invia-preventivo .stato-invio.errore { color: #c0392b; }
 .riga-invio { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.invia-preventivo .pdf-pronto { animation: pulsa 1s ease-in-out infinite alternate; }
+@keyframes pulsa { from { box-shadow: 0 0 0 0 rgba(18,140,74,.5); } to { box-shadow: 0 0 0 6px rgba(18,140,74,0); } }
