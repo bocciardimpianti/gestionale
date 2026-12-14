@@ -142,3 +142,11 @@ export function dataIt(v: unknown) {
   const iso = dataIso(v);
   return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : "";
 }
+
+/** Tecnico dell'utente collegato (script 0080); null se non è un tecnico o lo script non c'è */
+export async function mioTecnico(): Promise<{ id: number; nome: string } | null> {
+  const { data, error } = await supabase.rpc("mio_tecnico");
+  if (error) return null;
+  const t = (Array.isArray(data) ? data[0] : data) as { id: number; nome: string } | undefined;
+  return t?.id ? { id: Number(t.id), nome: String(t.nome ?? "") } : null;
+}

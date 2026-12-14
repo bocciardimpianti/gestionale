@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { supabase } from "../supabase";
+import { mioTecnico, supabase } from "../supabase";
+import { useAuth } from "../auth";
 import { ARCHIVI } from "../archivi";
 import { MODELLI_DISPONIBILI, type DdtPdf } from "../ddtPdf";
 import { euro } from "./Griglia";
@@ -19,6 +20,8 @@ export default function ImportaDdtPdf({ onChiudi, onFinito, onCorreggi, fileIniz
   // Apre la normale scheda di un nuovo DDT già compilata con quanto letto, da completare a mano
   onCorreggi: (valori: Record<string, unknown>) => void;
 }) {
+  const { profilo } = useAuth();
+  const admin = profilo?.ruolo === "admin";
   const fileRef = useRef<HTMLInputElement>(null);
   const [coda, setCoda] = useState<File[]>([]);
   const [file, setFile] = useState<File | null>(null);
@@ -57,8 +60,11 @@ export default function ImportaDdtPdf({ onChiudi, onFinito, onCorreggi, fileIniz
       const l = await leggiPdfDdt(f, f.name, setStato);
       setDoppione(l.doppione);
       setTecnici(l.tecnici);
-      setTecnicoId(l.tecnicoId);
-      setTecnicoDa(l.tecnicoDa);
+      // Nessun nome sul DDT: se lo carica un tecnico, il DDT è suo
+      const mio = !l.tecnicoId && !admin ? await mioTecnico() : null;
+      if (mio && !l.tecnici.some((t) => t.id === mio.id)) setTecnici([...l.tecnici, { id: mio.id, nome: mio.nome } as TecnicoDdt]);
+      setTecnicoId(l.tecnicoId ?? mio?.id ?? null);
+      setTecnicoDa(l.tecnicoDa || (mio ? "l'hai caricato tu" : ""));
       setFornitori(l.fornitori);
       setMateriali(l.materiali);
       setNuovoFornitore({ nome: l.ddt.nomeFornitore ?? "", piva: l.ddt.pivaFornitore ?? "" });
@@ -251,7 +257,7 @@ export default function ImportaDdtPdf({ onChiudi, onFinito, onCorreggi, fileIniz
                   <option value="">— nessuno —</option>
                   {tecnici.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
                 </select>
-                <span className="piccolo">{tecnicoDa ? `riconosciuto dal DDT ("${tecnicoDa}")`
+                <span className="piccolo">{tecnicoDa === "l'hai caricato tu" ? "il DDT l'hai caricato tu" : tecnicoDa ? `riconosciuto dal DDT ("${tecnicoDa}")`
                   : tecnicoId ? ""
                   : ddt.ritira ? `sul DDT "RITIRA ${ddt.ritira}": nome non riconosciuto, sceglilo (e aggiungilo negli altri nomi del tecnico)`
                   : "non indicato sul DDT: sceglilo se lo sai"}</span>

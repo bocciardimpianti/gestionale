@@ -8,7 +8,7 @@ import { maschioFemmina } from "./testoFoto";
 import { CATEGORIE_IMPIANTI, TIPI_IMPIANTO_TERMICO } from "./impiantiAuto";
 import { TIPI_SPESA } from "./speseAziendali";
 import { chiaveOrdineMateriale } from "./ordineMateriali";
-import { dataIso, dataIt, prossimiCodiciInterni, supabase } from "./supabase";
+import { dataIso, dataIt, mioTecnico, prossimiCodiciInterni, supabase } from "./supabase";
 import { stampaPreventivo, stampaRapporto } from "./stampe";
 import { stampaEtichette } from "./etichette";
 import { COLORI_STATO, euro } from "./components/Griglia";
@@ -695,7 +695,9 @@ export const ARCHIVI: Record<string, Archivio> = {
     }],
     valoriNuovo: async ({ utenteId, admin }) => {
       // Tecnico proposto: quello collegato all'utente, oppure "Amministrazione" per l'admin
-      let { data: tecnico } = await supabase.from("tecnici").select("id, nome").eq("utente_id", utenteId).is("eliminato_il", null).limit(1).maybeSingle();
+      // (script 0080: lo trova anche chi non vede l'anagrafica dei tecnici, e collega l'utente al tecnico con lo stesso nome)
+      let tecnico = await mioTecnico();
+      if (!tecnico) ({ data: tecnico } = await supabase.from("tecnici").select("id, nome").eq("utente_id", utenteId).is("eliminato_il", null).limit(1).maybeSingle());
       // Utente non collegato a un tecnico: si prova con il nome dell'utente (anche con nome e cognome invertiti)
       if (!tecnico) {
         const { data: prof } = await supabase.from("profili").select("nome, email").eq("id", utenteId).maybeSingle();
@@ -1205,7 +1207,11 @@ export const ARCHIVI: Record<string, Archivio> = {
     gruppoRiga: { per: { data: (r) => String(r.data ?? ""), creato_il: (r) => (r.creato_il ? dataIso(new Date(String(r.creato_il))) ?? "" : "") },
       titolo: titoloGiorno, conteggio: (n) => `${n} DDT` },
     calcolaTotali: totaliDdt,
-    valoriNuovo: async () => ({ data: dataIso(new Date()), stato: "Aperto" }),
+    // DDT fatto da un tecnico: è suo (gli amministratori lo scelgono)
+    valoriNuovo: async ({ admin }) => {
+      const t = admin ? null : await mioTecnico();
+      return { data: dataIso(new Date()), stato: "Aperto", ...(t ? { tecnico_id: t.id, tecnico: t.nome } : {}) };
+    },
     colonne: [
       { chiave: "fornitore", titolo: "Nominativo", excel: "Nominativo", larghezza: 165, riferimento: { campo: "fornitore_id", tabella: "fornitori" } },
       { chiave: "data", titolo: "Data", excel: "Data", larghezza: 86, tipo: "data" },
