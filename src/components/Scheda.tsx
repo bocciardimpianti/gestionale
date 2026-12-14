@@ -422,7 +422,10 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
 
   const cambiaRiferimento = (c: Campo, testo: string) => {
     setTestoRif((t) => ({ ...t, [c.chiave]: testo }));
-    const trovato = (elenchiRif[c.chiave] ?? []).find((r) => r.nome.trim().toLowerCase() === testo.trim().toLowerCase());
+    const elenco = elenchiRif[c.chiave] ?? [];
+    // Elenco non leggibile (es. tecnico senza permesso sull'anagrafica): il valore già scelto non si cancella
+    if (!elenco.length) return;
+    const trovato = elenco.find((r) => r.nome.trim().toLowerCase() === testo.trim().toLowerCase());
     cambia(c.chiave, trovato?.id ?? null);
   };
 
@@ -442,8 +445,17 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     }
   }, [cfg.campi, versioneOpzioni]);
 
+  // Un solo salvataggio alla volta: un doppio tocco su Salva (con la rete lenta) non deve creare due documenti
+  const salvataggioInCorso = useRef(false);
+  // Documento nuovo già creato da questa scheda: i salvataggi dopo lo aggiornano, non ne creano un altro
+  const idCreato = useRef<number | null>(null);
   const salva = async (e?: FormEvent) => {
     e?.preventDefault();
+    if (salvataggioInCorso.current) return;
+    salvataggioInCorso.current = true;
+    try { await salvaDavvero(); } finally { salvataggioInCorso.current = false; }
+  };
+  const salvaDavvero = async () => {
     if (!modificabile) return;
     if (manca && !dati.matricola_da_fare) {
       setChiediMatricola({ descrizione: String(unitaEsterna!.descrizione ?? ""), salvando: true });
@@ -488,9 +500,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     // Colonna nuova non ancora creata su Supabase (script non eseguito): si salva lo stesso senza quel campo
     // e si avvisa, invece di bloccare il salvataggio
     const saltati: string[] = [];
-    const salvaTestata = () => nuovo
+    const salvaTestata = () => nuovo && !idCreato.current
       ? supabase.from(cfg.tabella).insert(record).select("id").single()
-      : supabase.from(cfg.tabella).update(record).eq("id", valori.id).select("id").single();
+      : supabase.from(cfg.tabella).update(record).eq("id", idCreato.current ?? valori.id).select("id").single();
     let risposta = await salvaTestata();
     for (let giro = 0; risposta.error && giro < 5; giro++) {
       const manca = /Could not find the '([^']+)' column/.exec(risposta.error.message)?.[1];
@@ -600,6 +612,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       .filter((p): p is string => typeof p === "string" && !!p && !immagini.some((c) => dati[c.chiave] === p));
     if (vecchi.length) await supabase.storage.from(cfg.sezione).remove(vecchi);
 
+    if (nuovo) idCreato.current = Number(risposta.data.id);
     await registra(`${cfg.sezione}_${nuovo ? "creato" : "modificato"}`, { id: risposta.data.id, nome: dati[cfg.colonne[0].chiave] ?? testoRif[cfg.campi.find((c) => c.tipo === "riferimento")?.chiave ?? ""] ?? null });
     modificata.current = false;
     // Se la scheda resta aperta (es. preventivi) si vede che il salvataggio è andato a buon fine
