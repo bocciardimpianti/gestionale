@@ -77,13 +77,16 @@ export async function importaDdtInArrivo(avanzamento: (s: string) => void = () =
         const problemi: string[] = [...l.ddt.errori];
         if (!fornitore) problemi.push(`fornitore non riconosciuto${l.ddt.nomeFornitore ? ` (${l.ddt.nomeFornitore})` : ""}`);
         if (!l.ddt.numeroDdt.trim() || !l.ddt.data) problemi.push("numero o data del DDT non letti");
+        // Si salva da solo solo se ogni riga è già in magazzino con codice e descrizione uguali (o abbinata da te in
+        // passato): per i materiali nuovi (che possono essere anche attrezzatura da non mettere in magazzino) o simili
+        // si chiede sempre conferma
+        const nuove = l.righe.filter((r) => !r.confermata && r.stato === "nuovo");
         const dubbie = l.righe.filter((r) => !r.confermata && r.stato !== "nuovo");
         if (dubbie.length) problemi.push(`${dubbie.length} ${dubbie.length === 1 ? "riga da abbinare" : "righe da abbinare"} (${dubbie.slice(0, 3).map((r) => r.materiale ? `${r.pdf.descrizione} → sembra ${String(r.materiale.codice_interno ?? "")} ${String(r.materiale.descrizione ?? "")}: conferma` : r.pdf.descrizione).join("; ")}${dubbie.length > 3 ? "…" : ""})`);
+        if (nuove.length) problemi.push(`${nuove.length} ${nuove.length === 1 ? "articolo non in magazzino" : "articoli non in magazzino"}: scegli se crearlo o tenerlo senza magazzino (${nuove.slice(0, 3).map((r) => r.pdf.descrizione).join("; ")}${nuove.length > 3 ? "…" : ""})`);
         if (!l.righe.length) problemi.push("nessuna riga letta");
         if (problemi.length || !fornitore) { await fine("da_controllare", problemi.join(" · ")); esito.daControllare++; return; }
-        // Articoli non in magazzino: si creano (verranno segnati da rivedere)
-        const righe = l.righe.map((r) => (r.stato === "nuovo" ? { ...r, confermata: true } : r));
-        const s = await salvaDdt({ ddt: l.ddt, fornitore, righe, file, tecnicoId: l.tecnicoId, avanzamento: p });
+        const s = await salvaDdt({ ddt: l.ddt, fornitore, righe: l.righe, file, tecnicoId: l.tecnicoId, avanzamento: p });
         p("segno gli articoli da rivedere…");
         const rif = `DDT ${l.ddt.numeroDdt} ${String(fornitore.nome ?? "")}`.trim();
         const nuovi = new Set(s.nuoviMateriali.map((m) => m.id));

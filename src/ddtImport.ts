@@ -157,7 +157,11 @@ export function abbina(d: DdtPdf, mats: Rec[], ricordati: Map<string, number>): 
     const cc = compatto(senzaZeri(p.codice));
     if (!perCodice.length && cc.length >= 4)
       perCodice = mats.filter((m) => [m.codice_fornitore1, m.codice_fornitore2].some((c) => codiciDi(c).some((x) => compatto(x) === cc)));
-    if (perCodice.length === 1) return { ...base, stato: "codice", materiale: perCodice[0], confermata: true };
+    // Codice uguale: va da solo solo se anche la descrizione è la stessa, altrimenti si chiede conferma
+    if (perCodice.length === 1)
+      return confronto(p.descrizione, perCodice[0]).sicuro
+        ? { ...base, stato: "codice", materiale: perCodice[0], confermata: true }
+        : { ...base, stato: "proposta", materiale: perCodice[0], candidati: perCodice, confermata: false };
     if (perCodice.length > 1) return { ...base, stato: "multipli", materiale: null, candidati: perCodice, confermata: false };
     // Codice del produttore: solo come proposta da confermare
     const perProduttore = valido(p.codiceProduttore)
