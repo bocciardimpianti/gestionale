@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { MapPin, Plus, Trash2 } from "lucide-react";
+import { Handshake, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import Autocompleta from "../../components/Autocompleta";
 import { supabase, leggiTutto } from "../../supabase";
 import { AZIENDA } from "../../stampe";
-import { distanzaKm, fasciaPer, leggiFasce, leggiSede, suPausaOpenStreetMap, trovaPosizione, type Fascia } from "../../distanze";
+import { accordoValido, conAccordo, descriviAccordo, distanzaKm, fasciaPer, leggiFasce, leggiSede, suPausaOpenStreetMap, trovaPosizione, type Accordo, type Fascia } from "../../distanze";
 
 // Diritto di chiamata per distanza: sede, fasce di km con il prezzo, posizione dei clienti sulla mappa.
 type Cliente = { id: number; nome: string; indirizzo_fatturazione: string | null; lat: number | null; lon: number | null; geo_indirizzo: string | null; geo_precisione: string | null };
@@ -24,6 +25,16 @@ export default function DirittoChiamata() {
   const [vediTrovati, setVediTrovati] = useState(false);
   const [filtroTrovati, setFiltroTrovati] = useState<"tutti" | "indirizzo" | "comune">("tutti");
   const [cercaTrovati, setCercaTrovati] = useState("");
+  // Accordi con i clienti (script 0087)
+  const [accordi, setAccordi] = useState<Accordo[] | null>(null);
+  const [mancaAccordi, setMancaAccordi] = useState(false);
+  const [modulo, setModulo] = useState<{ cliente: string; modo: Accordo["modo"]; valore: string; note: string; scade_il: string } | null>(null);
+  const [cercaAccordi, setCercaAccordi] = useState("");
+  const caricaAccordi = async () => {
+    const { data, error } = await supabase.from("accordi_chiamata").select("*");
+    setMancaAccordi(!!error);
+    setAccordi(error ? [] : (data ?? []) as Accordo[]);
+  };
 
   const carica = async () => {
     const [s, f] = await Promise.all([leggiSede(), leggiFasce()]);
@@ -38,7 +49,37 @@ export default function DirittoChiamata() {
       setClienti([]);
     }
   };
-  useEffect(() => { carica(); }, []);
+  useEffect(() => { carica(); caricaAccordi(); }, []);
+
+  const salvaAccordo = async () => {
+    if (!modulo || !clienti) return;
+    const c = clienti.find((x) => x.nome.trim().toLowerCase() === modulo.cliente.trim().toLowerCase());
+    if (!c) return setMessaggio("Errore: scegli il cliente dall'elenco");
+    const v = Number(modulo.valore.replace(/\s|€|%/g, "").replace(",", "."));
+    if (modulo.modo !== "gratis" && (Number.isNaN(v) || v < 0 || (modulo.modo === "sconto" && v > 100)))
+      return setMessaggio(`Errore: scrivi ${modulo.modo === "sconto" ? "la percentuale di sconto (0-100)" : "il prezzo"}`);
+    const { error } = await supabase.from("accordi_chiamata").upsert({
+      cliente_id: c.id, modo: modulo.modo, importo: modulo.modo === "fisso" ? v : 0, sconto: modulo.modo === "sconto" ? v : 0,
+      note: modulo.note.trim() || null, scade_il: modulo.scade_il || null, modificato_il: new Date().toISOString(),
+    });
+    if (error) return setMessaggio("Errore: " + (/accordi_chiamata/.test(error.message) ? "esegui su Supabase lo script 0087_accordi_chiamata.sql" : error.message));
+    setMessaggio(`Accordo con ${c.nome} salvato`);
+    setModulo(null);
+    caricaAccordi();
+  };
+  const eliminaAccordo = async (a: Accordo, nome: string) => {
+    if (!confirm(`Togliere l'accordo con ${nome}? Il diritto di chiamata tornerà quello per distanza.`)) return;
+    const { error } = await supabase.from("accordi_chiamata").delete().eq("cliente_id", a.cliente_id);
+    if (error) return setMessaggio("Errore: " + error.message);
+    setMessaggio(`Accordo con ${nome} tolto`);
+    caricaAccordi();
+  };
+  const nomeCliente = (id: number) => clienti?.find((c) => c.id === id)?.nome ?? `cliente ${id}`;
+  // Prezzo normale per distanza di un cliente (se si conosce la posizione)
+  const prezzoFascia = (id: number) => {
+    const c = clienti?.find((x) => x.id === id);
+    return sede && fasce.length && c?.lat != null ? fasciaPer(distanzaKm(sede, { lat: c.lat!, lon: c.lon! }), fasce)?.importo ?? null : null;
+  };
 
   const salvaSede = async () => {
     setInCorso("sede"); setMessaggio("");
@@ -119,7 +160,7 @@ export default function DirittoChiamata() {
   return (
     <div className="pagina-chiamata">
       <div className="testata"><h1>Diritto di chiamata</h1></div>
-      <p className="piccolo">Nel rapportino, scelto il cliente, il <b>diritto di chiamata</b> si compila da solo in base alla distanza in linea d'aria tra la sede e il cliente. Lo puoi sempre correggere a mano.</p>
+      <p className="piccolo">Nel rapportino, scelto il cliente, il <b>diritto di chiamata</b> si compila da solo: con l'<b>accordo</b> preso con quel cliente se c'è (punto 3), altrimenti in base alla distanza in linea d'aria tra la sede e il cliente. Lo puoi sempre correggere a mano.</p>
       {mancaScript && <p className="errore">Esegui su Supabase lo script 0029_diritto_chiamata_distanza.sql</p>}
       {messaggio && <p className={messaggio.startsWith("Errore") ? "errore" : "ok"}>{messaggio}</p>}
 
@@ -169,7 +210,76 @@ export default function DirittoChiamata() {
       </section>
 
       <section className="riquadro-chiamata">
-        <h2>3. Posizione dei clienti</h2>
+        <h2>3. Accordi con i clienti</h2>
+        <p className="piccolo">Per i clienti con cui hai preso accordi (contratti di manutenzione, clienti fissi…) il diritto di chiamata non segue la distanza:
+          puoi dare un <b>prezzo fisso</b>, uno <b>sconto in %</b> sul prezzo della fascia, oppure farlo <b>gratis</b>. Con la scadenza, dopo quella data torna il prezzo normale.</p>
+        {mancaAccordi && <p className="errore">Esegui su Supabase lo script 0087_accordi_chiamata.sql</p>}
+        {!modulo && <div className="riga-sede">
+          <button className="btn blu" disabled={mancaAccordi || !clienti} onClick={() => setModulo({ cliente: "", modo: "fisso", valore: "", note: "", scade_il: "" })}><Handshake size={16} /> Nuovo accordo</button>
+          {!!accordi?.length && <input value={cercaAccordi} onChange={(e) => setCercaAccordi(e.target.value)} placeholder="Cerca cliente…" />}
+        </div>}
+        {modulo && (
+          <div className="accordo-modulo">
+            <label className="accordo-cliente">Cliente
+              <Autocompleta id="accordo-cliente" valore={modulo.cliente} opzioni={(clienti ?? []).map((c) => c.nome)} placeholder="Scegli il cliente…" onCambia={(t) => setModulo({ ...modulo, cliente: t })} />
+            </label>
+            <div className="accordo-modi">
+              {([["fisso", "Prezzo fisso"], ["sconto", "Sconto %"], ["gratis", "Gratis"]] as const).map(([m, nome]) => (
+                <button key={m} type="button" className={modulo.modo === m ? "attiva" : ""} onClick={() => setModulo({ ...modulo, modo: m })}>{nome}</button>
+              ))}
+            </div>
+            {modulo.modo !== "gratis" && (
+              <label>{modulo.modo === "fisso" ? "Prezzo (€)" : "Sconto (%)"}
+                <input inputMode="decimal" value={modulo.valore} placeholder={modulo.modo === "fisso" ? "es. 20" : "es. 50"} onChange={(e) => setModulo({ ...modulo, valore: e.target.value })} />
+              </label>
+            )}
+            <label className="accordo-note">Note sull'accordo
+              <input value={modulo.note} placeholder="es. contratto di manutenzione 2026" onChange={(e) => setModulo({ ...modulo, note: e.target.value })} />
+            </label>
+            <label>Scade il (facoltativo)
+              <input type="date" value={modulo.scade_il} onChange={(e) => setModulo({ ...modulo, scade_il: e.target.value })} />
+            </label>
+            <div className="accordo-pulsanti">
+              <button className="btn grigio" onClick={() => setModulo(null)}>Annulla</button>
+              <button className="btn blu" onClick={salvaAccordo}>Salva accordo</button>
+            </div>
+          </div>
+        )}
+        {!!accordi?.length && (() => {
+          const t = cercaAccordi.trim().toLowerCase();
+          const elenco = accordi.map((a) => ({ a, nome: nomeCliente(a.cliente_id) }))
+            .filter((x) => !t || x.nome.toLowerCase().includes(t)).sort((x, y) => x.nome.localeCompare(y.nome));
+          return (
+            <table className="griglia accordi-chiamata">
+              <thead><tr><th>Cliente</th><th>Accordo</th><th>Diritto di chiamata</th><th>Note</th><th>Scade</th><th /></tr></thead>
+              <tbody>
+                {elenco.map(({ a, nome }) => {
+                  const valido = accordoValido(a);
+                  const normale = prezzoFascia(a.cliente_id);
+                  const finale = conAccordo(a, normale);
+                  return (
+                    <tr key={a.cliente_id} className={valido ? "" : "scaduto"}>
+                      <td><b>{nome}</b></td>
+                      <td>{descriviAccordo(a)}</td>
+                      <td className="destra">{finale == null ? "—" : euro(finale)}{normale != null && finale !== normale && <span className="piccolo"> (invece di {euro(normale)})</span>}</td>
+                      <td>{a.note}</td>
+                      <td>{a.scade_il ? <>{a.scade_il.split("-").reverse().join("/")}{!valido && <span className="approssimato"> scaduto</span>}</> : "—"}</td>
+                      <td><span className="azioni-accordo">
+                        <button className="link" title="Modifica" onClick={() => setModulo({ cliente: nome, modo: a.modo, valore: a.modo === "fisso" ? String(a.importo).replace(".", ",") : a.modo === "sconto" ? String(a.sconto).replace(".", ",") : "", note: a.note ?? "", scade_il: a.scade_il ?? "" })}><Pencil size={15} /></button>
+                        <button className="link rosso" title="Togli l'accordo" onClick={() => eliminaAccordo(a, nome)}><Trash2 size={15} /></button>
+                      </span></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          );
+        })()}
+        {accordi && !accordi.length && !mancaAccordi && <p className="piccolo">Nessun accordo: tutti i clienti pagano il diritto di chiamata per distanza.</p>}
+      </section>
+
+      <section className="riquadro-chiamata">
+        <h2>4. Posizione dei clienti</h2>
         {!clienti ? <p className="piccolo">Caricamento…</p> : (
           <>
             <p>
@@ -217,7 +327,13 @@ export default function DirittoChiamata() {
                           <td>{c.indirizzo_fatturazione}</td>
                           <td>{c.geo_precisione === "comune" ? <span className="approssimato">solo comune</span> : "via"}</td>
                           <td className="destra">{km === null ? "—" : `${km.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km`}</td>
-                          <td className="destra">{km === null || !fasce.length ? "—" : euro(fasciaPer(km, fasce)?.importo ?? 0)}</td>
+                          <td className="destra">{(() => {
+                            const normale = km === null || !fasce.length ? null : fasciaPer(km, fasce)?.importo ?? 0;
+                            const a = accordi?.find((x) => x.cliente_id === c.id);
+                            if (!accordoValido(a)) return normale == null ? "—" : euro(normale);
+                            const f = conAccordo(a!, normale);
+                            return <span title={`Accordo: ${descriviAccordo(a!)}`}>🤝 {f == null ? "—" : euro(f)}</span>;
+                          })()}</td>
                           <td><a href={`https://www.openstreetmap.org/?mlat=${c.lat}&mlon=${c.lon}#map=17/${c.lat}/${c.lon}`} target="_blank" rel="noreferrer" title="Controlla il punto sulla mappa"><MapPin size={15} /></a></td>
                         </tr>
                       ))}

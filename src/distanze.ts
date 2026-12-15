@@ -108,8 +108,34 @@ export async function leggiFasce(): Promise<Fascia[]> {
   return (data ?? []).map((f) => ({ km_fino: Number(f.km_fino), importo: Number(f.importo) }));
 }
 
-/** Diritto di chiamata per un cliente: posizione (cercata e salvata se manca), distanza dalla sede e fascia */
-export async function dirittoPerCliente(clienteId: number): Promise<{ importo: number; km: number; precisione: string } | { errore: string }> {
+// Accordo con un cliente sul diritto di chiamata (script 0087): prezzo fisso, sconto % sulla fascia o gratis
+export type Accordo = { cliente_id: number; modo: "fisso" | "sconto" | "gratis"; importo: number; sconto: number; note: string | null; scade_il: string | null };
+export const accordoValido = (a: Accordo | null | undefined) => !!a && (!a.scade_il || a.scade_il >= new Date().toISOString().slice(0, 10));
+const euroBreve = (v: number) => v.toLocaleString("it-IT", { style: "currency", currency: "EUR" });
+export const descriviAccordo = (a: Accordo) =>
+  a.modo === "gratis" ? "gratis" : a.modo === "fisso" ? `prezzo fisso ${euroBreve(Number(a.importo))}` : `sconto ${Number(a.sconto).toLocaleString("it-IT")}% sulla fascia`;
+/** Importo con l'accordo applicato (fascia = prezzo normale per distanza, se si conosce) */
+export function conAccordo(a: Accordo, fascia: number | null): number | null {
+  if (a.modo === "gratis") return 0;
+  if (a.modo === "fisso") return Number(a.importo);
+  return fascia == null ? null : Math.round(fascia * (1 - Number(a.sconto) / 100) * 100) / 100;
+}
+export async function leggiAccordo(clienteId: number): Promise<Accordo | null> {
+  const { data, error } = await supabase.from("accordi_chiamata").select("*").eq("cliente_id", clienteId).maybeSingle();
+  return error ? null : (data as Accordo | null);
+}
+
+/** Diritto di chiamata per un cliente: prima l'accordo preso col cliente, poi posizione, distanza dalla sede e fascia */
+export async function dirittoPerCliente(clienteId: number): Promise<{ importo: number; km: number | null; precisione: string; accordo?: string } | { errore: string }> {
+  const accordo = await leggiAccordo(clienteId);
+  if (accordoValido(accordo) && accordo!.modo !== "sconto")
+    return { importo: conAccordo(accordo!, null) ?? 0, km: null, precisione: "", accordo: descriviAccordo(accordo!) + (accordo!.note ? ` (${accordo!.note})` : "") };
+  const normale = await dirittoPerDistanza(clienteId);
+  if ("errore" in normale || !accordoValido(accordo)) return normale;
+  return { ...normale, importo: conAccordo(accordo!, normale.importo) ?? normale.importo, accordo: descriviAccordo(accordo!) + (accordo!.note ? ` (${accordo!.note})` : "") };
+}
+
+async function dirittoPerDistanza(clienteId: number): Promise<{ importo: number; km: number; precisione: string } | { errore: string }> {
   const [sede, fasce, { data: c }] = await Promise.all([
     leggiSede(), leggiFasce(),
     supabase.from("clienti").select("id, indirizzo_fatturazione, lat, lon, geo_indirizzo, geo_precisione").eq("id", clienteId).maybeSingle(),

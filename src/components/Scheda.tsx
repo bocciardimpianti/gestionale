@@ -266,7 +266,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
   // Rapportino: diritto di chiamata dalla distanza del cliente dalla sede (fasce in Amministrazione → Diritto di chiamata).
   // Si ricalcola quando si sceglie/cambia il cliente o la tariffa (la tariffa altrimenti metterebbe il suo); resta correggibile a mano.
   // Diritto di chiamata messo in automatico: al salvataggio si chiede conferma (es. solo un materiale portato, senza uscita)
-  const dirittoAuto = useRef<{ importo: number; km: number } | null>(null);
+  const dirittoAuto = useRef<{ importo: number; km: number | null; accordo?: string } | null>(null);
   const dirittoDeciso = useRef(false);
   const [chiediDiritto, setChiediDiritto] = useState(false);
   // Esito del calcolo, mostrato in un riquadro nella scheda (sul telefono la barra di stato è nascosta)
@@ -324,11 +324,13 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         if (r.errore) setStato(`Diritto di chiamata non calcolato: ${r.errore}`);
         return;
       }
-      setInfoDiritto({ testo: `Diritto di chiamata ${euro(r.importo)} — cliente a circa ${Math.round(r.km)} km dalla sede${r.precisione === "comune" ? " (posizione del solo comune)" : ""}`, errore: false });
+      const dove = r.km == null ? "" : `cliente a circa ${Math.round(r.km)} km dalla sede${r.precisione === "comune" ? " (posizione del solo comune)" : ""}`;
+      const perche = r.accordo ? `accordo con il cliente: ${r.accordo}${dove ? ` · ${dove}` : ""}` : dove;
+      setInfoDiritto({ testo: `Diritto di chiamata ${euro(r.importo)} — ${perche}`, errore: false });
       setDati((d) => ({ ...d, diritto_chiamata: r.importo }));
-      dirittoAuto.current = { importo: r.importo, km: r.km };
+      dirittoAuto.current = { importo: r.importo, km: r.km, accordo: r.accordo };
       dirittoDeciso.current = false;
-      setStato(`Diritto di chiamata ${euro(r.importo)}: cliente a ${Math.round(r.km)} km dalla sede${r.precisione === "comune" ? " (posizione del solo comune)" : ""}`);
+      setStato(`Diritto di chiamata ${euro(r.importo)}: ${perche}`);
     }).catch((e) => { if (attivo) setInfoDiritto({ testo: `Diritto di chiamata non calcolato: ${(e as Error).message}`, errore: true }); });
     return () => { attivo = false; };
   }, [dati.cliente_id, dati.tariffa]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1374,7 +1376,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
           <div className="finestra chiedi-salva finestra-diritto" onMouseDown={(e) => e.stopPropagation()}>
             <div className="finestra-titolo">Applicare il diritto di chiamata?</div>
             <div className="finestra-corpo">
-              <p>Il diritto di chiamata di <b>{euro(dirittoAuto.current.importo)}</b> è stato messo in automatico: il cliente è a circa <b>{Math.round(dirittoAuto.current.km)} km</b> dalla sede.</p>
+              <p>Il diritto di chiamata di <b>{euro(dirittoAuto.current.importo)}</b> è stato messo in automatico: {dirittoAuto.current.accordo
+                ? <>c'è un <b>accordo con il cliente</b> ({dirittoAuto.current.accordo}).</>
+                : <>il cliente è a circa <b>{Math.round(dirittoAuto.current.km ?? 0)} km</b> dalla sede.</>}</p>
               <p className="piccolo">Se non c'è stata un'uscita (per esempio hai solo consegnato del materiale), salva senza diritto di chiamata.</p>
             </div>
             <div className="finestra-piede piede-diritto">
