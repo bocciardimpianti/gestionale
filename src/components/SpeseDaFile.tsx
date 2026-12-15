@@ -7,9 +7,9 @@ import { TIPI_SPESA } from "../speseAziendali";
 // Le righe si controllano e si correggono, poi "Salva" le registra in spese_aziendali e segna il file come Elaborato.
 
 export type FileSpesa = { id: number; nome_file: string; tipo_spesa: string | null; spese_create: number };
-type Riga = { data: string; tipo: string; descrizione: string; importo: string };
+type Riga = { data: string; tipo: string; descrizione: string; importo: string; data_pagamento: string };
 
-const nuovaRiga = (f: FileSpesa): Riga => ({ data: dataIso(new Date()) ?? "", tipo: f.tipo_spesa || "Spese fisse", descrizione: "", importo: "" });
+const nuovaRiga = (f: FileSpesa): Riga => ({ data: dataIso(new Date()) ?? "", tipo: f.tipo_spesa || "Spese fisse", descrizione: "", importo: "", data_pagamento: "" });
 const numero = (s: string) => Number(String(s).replace(/\s|€/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
 
 export default function SpeseDaFile({ file, modo, onApri, onChiudi, onSalvate }: {
@@ -32,8 +32,8 @@ export default function SpeseDaFile({ file, modo, onApri, onChiudi, onSalvate }:
         : error.message;
     }
     if (errore) { setMessaggio(errore); setRighe((r) => (r.length ? r : [nuovaRiga(file)])); return; }
-    const spese = ((data as { spese?: { data: string; tipo: string; descrizione: string; importo: number }[] }).spese ?? [])
-      .map((s) => ({ data: s.data, tipo: s.tipo, descrizione: s.descrizione, importo: s.importo ? String(s.importo).replace(".", ",") : "" }));
+    const spese = ((data as { spese?: { data: string; tipo: string; descrizione: string; importo: number; data_pagamento?: string | null }[] }).spese ?? [])
+      .map((s) => ({ data: s.data, tipo: s.tipo, descrizione: s.descrizione, importo: s.importo ? String(s.importo).replace(".", ",") : "", data_pagamento: s.data_pagamento ?? "" }));
     const nota = (data as { nota?: string }).nota ?? "";
     if (!spese.length) { setMessaggio(`Nessuna spesa trovata nel file${nota ? `: ${nota}` : ""}. Compila a mano.`); setRighe([nuovaRiga(file)]); return; }
     setRighe(spese);
@@ -51,10 +51,10 @@ export default function SpeseDaFile({ file, modo, onApri, onChiudi, onSalvate }:
     if (!valide.length) return alert("Scrivi almeno una spesa con data e importo.");
     setSalvo(true);
     const { error } = await supabase.from("spese_aziendali").insert(valide.map((r) => ({
-      data: r.data, tipo: r.tipo, descrizione: r.descrizione.trim() || null, importo: Math.round(numero(r.importo) * 100) / 100,
+      data: r.data, tipo: r.tipo, descrizione: r.descrizione.trim() || null, importo: Math.round(numero(r.importo) * 100) / 100, data_pagamento: r.data_pagamento || null,
       note: `Dal file: ${file.nome_file}`,
     })));
-    if (error) { setSalvo(false); return alert(error.message); }
+    if (error) { setSalvo(false); return alert(/data_pagamento/.test(error.message) ? "Manca la colonna Data di pagamento: esegui su Supabase lo script 0084_spese_data_pagamento.sql" : error.message); }
     await supabase.from("documenti_spese").update({ stato: "Elaborato", spese_create: (file.spese_create ?? 0) + valide.length }).eq("id", file.id);
     setSalvo(false);
     onSalvate(valide.length);
@@ -78,7 +78,8 @@ export default function SpeseDaFile({ file, modo, onApri, onChiudi, onSalvate }:
               <div className="sf-righe">
                 {righe.map((r, i) => (
                   <div className="sf-riga" key={i}>
-                    <label>Data<input type="date" value={r.data} onChange={(e) => cambia(i, "data", e.target.value)} /></label>
+                    <label title="Mese di competenza">Data<input type="date" value={r.data} onChange={(e) => cambia(i, "data", e.target.value)} /></label>
+                    <label title="Quando è stata pagata o quando va pagata">Pagamento<input type="date" value={r.data_pagamento} onChange={(e) => cambia(i, "data_pagamento", e.target.value)} /></label>
                     <label>Tipo
                       <select value={r.tipo} onChange={(e) => cambia(i, "tipo", e.target.value)}>
                         {TIPI_SPESA.map((t) => <option key={t.nome} value={t.nome}>{t.icona} {t.nome}</option>)}

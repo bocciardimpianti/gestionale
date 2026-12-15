@@ -1435,18 +1435,30 @@ export const ARCHIVI: Record<string, Archivio> = {
     valoriNuovo: async () => ({ data: dataIso(new Date()), tipo: "Spese fisse", importo: 0 }),
     colonne: [
       { chiave: "data", titolo: "Data", excel: "Data", larghezza: 110, tipo: "data" },
+      { chiave: "data_pagamento", titolo: "Pagamento", excel: "Data pagamento", larghezza: 120, tipo: "data" },
       { chiave: "tipo", titolo: "Tipo", excel: "Tipo", larghezza: 170,
         valore: (r) => (r.tipo ? `${TIPI_SPESA.find((t) => t.nome === r.tipo)?.icona ?? ""} ${r.tipo}` : "") },
-      { chiave: "descrizione", titolo: "Descrizione", excel: "Descrizione", larghezza: 420 },
+      { chiave: "descrizione", titolo: "Descrizione", excel: "Descrizione", larghezza: 340 },
       { chiave: "importo", titolo: "Importo", excel: "Importo", larghezza: 140, tipo: "euro", somma: true },
       { chiave: "note", titolo: "Note", excel: "Note", larghezza: 240, nascostaInElenco: true },
     ],
     campi: [
       { chiave: "data", etichetta: "Data (mese di competenza)", tipo: "data", larghezza: 1, obbligatorio: true },
       { chiave: "tipo", etichetta: "Tipo", tipo: "scelta", opzioniFisse: TIPI_SPESA.map((t) => t.nome), larghezza: 1, obbligatorio: true },
-      { chiave: "importo", etichetta: "Importo", tipo: "euro", larghezza: 1, finisciRiga: true },
+      { chiave: "importo", etichetta: "Importo", tipo: "euro", larghezza: 1 },
+      { chiave: "data_pagamento", etichetta: "Data di pagamento (pagata o da pagare)", tipo: "data", larghezza: 1, finisciRiga: true },
       { chiave: "descrizione", etichetta: "Descrizione (es. stipendio Rossi, affitto, assicurazione furgone)", larghezza: 4 },
       { chiave: "note", etichetta: "Note", tipo: "area", larghezza: 4 },
+    ],
+    visteRapide: [
+      { nome: "Da pagare", filtro: (r) => !!r.data_pagamento && String(r.data_pagamento) >= (dataIso(new Date()) ?? ""), ordine: { chiave: "data_pagamento", su: true } },
+      { nome: "Da pagare nei prossimi 30 giorni", filtro: (r) => {
+        const oggi = new Date();
+        const d = String(r.data_pagamento ?? "");
+        return !!d && d >= (dataIso(oggi) ?? "") && d <= (dataIso(new Date(oggi.getFullYear(), oggi.getMonth(), oggi.getDate() + 30)) ?? "");
+      }, ordine: { chiave: "data_pagamento", su: true } },
+      { nome: "Già pagate", filtro: (r) => !!r.data_pagamento && String(r.data_pagamento) < (dataIso(new Date()) ?? ""), ordine: { chiave: "data_pagamento", su: false } },
+      { nome: "Senza data di pagamento", filtro: (r) => !r.data_pagamento, ordine: { chiave: "data", su: false } },
     ],
   },
 };

@@ -24,7 +24,8 @@ Fai più spese solo se il documento elenca chiaramente più pagamenti distinti (
 Non sommare due volte lo stesso importo e non registrare i subtotali, l'IVA da sola o i consumi già compresi nel totale.
 
 Per ogni spesa:
-- data: AAAA-MM-GG, la data che decide il mese di competenza: la scadenza del pagamento se c'è, altrimenti la data del documento;
+- data: AAAA-MM-GG, la data che decide il mese di competenza: la data del documento (per affitti, canoni e stipendi il mese a cui si riferiscono);
+- data_pagamento: AAAA-MM-GG, quando è stata pagata (se il documento dice pagato/addebitato il...) oppure quando va pagata (scadenza); null se non si capisce;
 - tipo: "Salari dipendenti" (stipendi, buste paga, contributi, F24 dei dipendenti, TFR), "Spese fisse" (affitto, utenze luce/gas/acqua/telefono/internet, assicurazioni, leasing, noleggi, canoni, commercialista, software, rate) oppure "Spese extra" (tutto il resto, spese occasionali);
 - descrizione: breve, in italiano, con il fornitore e cosa è (es. "Enel Energia - bolletta luce magazzino nov/dic 2026", "Affitto capannone dicembre 2026");
 - importo: numero in euro, positivo, con i decimali (es. 128.40).
@@ -42,8 +43,9 @@ const SCHEMA = {
           tipo: { type: "string", enum: TIPI },
           descrizione: { type: "string" },
           importo: { type: "number" },
+          data_pagamento: { anyOf: [{ type: "string" }, { type: "null" }] },
         },
-        required: ["data", "tipo", "descrizione", "importo"],
+        required: ["data", "tipo", "descrizione", "importo", "data_pagamento"],
         additionalProperties: false,
       },
     },
@@ -121,6 +123,7 @@ Deno.serve(async (req) => {
       tipo: TIPI.includes(String(s.tipo)) ? String(s.tipo) : (doc.tipo_spesa ?? "Spese extra"),
       descrizione: String(s.descrizione ?? "").slice(0, 300),
       importo: Math.round(Math.abs(Number(s.importo) || 0) * 100) / 100,
+      data_pagamento: /^\d{4}-\d{2}-\d{2}$/.test(String(s.data_pagamento)) ? String(s.data_pagamento) : null,
     }));
     return risposta({ spese, nota: String(dati.nota ?? "") });
   } catch (e) {

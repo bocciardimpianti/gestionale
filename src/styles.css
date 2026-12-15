@@ -2822,7 +2822,7 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 @keyframes sf-gira { to { transform: rotate(360deg); } }
 .sf-ok { color: #006300; background: #e9f7e9; border-radius: 6px; padding: 6px 10px; }
 .sf-righe { display: grid; gap: 8px; margin-bottom: 10px; }
-.sf-riga { display: grid; grid-template-columns: 140px 170px 1fr 110px auto; gap: 8px; align-items: end; border: 1px solid #e1e0d9; border-radius: 8px; padding: 8px; }
+.sf-riga { display: grid; grid-template-columns: 140px 140px 165px 1fr 105px auto; gap: 8px; align-items: end; border: 1px solid #e1e0d9; border-radius: 8px; padding: 8px; }
 .sf-riga label { display: grid; gap: 2px; font-size: 11.5px; color: #52514e; min-width: 0; }
 .sf-riga input, .sf-riga select { height: 34px; border: 1px solid #c3c2b7; border-radius: 6px; background: #fff; font: inherit; font-size: 13.5px; padding: 0 6px; min-width: 0; }
 .sf-importo input { text-align: right; }
