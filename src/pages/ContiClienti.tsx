@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Banknote, FileOutput, Printer, ChevronDown, ChevronRight, ExternalLink, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, Banknote, CalendarDays, FileOutput, Printer, ChevronDown, ChevronRight, ExternalLink, RefreshCw, Search } from "lucide-react";
 import Scheda from "../components/Scheda";
 import { ARCHIVI } from "../archivi";
 import { dataIt, supabase } from "../supabase";
@@ -17,7 +17,7 @@ import { fatturaEasyfatt, righeDdt, scaricaEasyfatt, type RigaFattura } from "..
 // non entrano nel "Da riscuotere" né nella soglia, ma il cliente li ha in sospeso.
 type Conto = { cliente_id: number; cliente: string; telefono: string | null; rapporti: number; totale: number; non_approvato: number; conteggiato: number; conteggiato_dal: string | null; dal: string; al: string;
   soglia: number; soglia_personale: boolean; oltre: boolean };
-type Rapporto = { id: number; numero: number | null; data: string; tecnico: string | null; attivita: string | null; importo: number; non_approvato: number; fatto_conto: string | null; conteggiato_il?: string | null };
+type Rapporto = { id: number; numero: number | null; data: string; tecnico: string | null; attivita: string | null; importo: number; non_approvato: number; fatto_conto: string | null; conteggiato_il?: string | null; data_pagamento?: string | null };
 
 type Filtro = "scelti" | "conteggiati" | "non" | "tutti";
 // Giorni passati da una data (aaaa-mm-gg) a oggi
@@ -110,6 +110,33 @@ export default function ContiClienti() {
     setScelti((x) => { const n = new Set(x); n.delete(r.id); return n; });
     setStato(si ? `Rapportino n. ${r.numero} segnato pagato (${euro(r.importo)})` : `Rapportino n. ${r.numero}: tolto "pagato"`);
     carica();
+  };
+
+  // Stessa data di pagamento sui rapportini scelti: pagati in quella data, oppure da pagare entro quella data
+  const oggiIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const [sceltaPag, setSceltaPag] = useState<{ ids: number[]; data: string; pagati: boolean } | null>(null);
+  const apriPagamento = (ids: number[]) => {
+    if (!ids.length) return;
+    const date = new Set((rapporti ?? []).filter((r) => ids.includes(r.id)).map((r) => r.data_pagamento ?? ""));
+    const data = date.size === 1 && [...date][0] ? [...date][0] : oggiIso();
+    setSceltaPag({ ids, data, pagati: data <= oggiIso() });
+  };
+  const salvaPagamento = async (togli = false) => {
+    if (!sceltaPag) return;
+    const { ids, data, pagati } = sceltaPag;
+    if (!togli && !data) return setStato("Errore: scegli la data di pagamento");
+    const { data: n, error } = await supabase.rpc("imposta_pagamento_rapporti", { p_rapporti: ids, p_data: togli ? null : data, p_pagati: togli ? false : pagati });
+    if (error) return setStato(/imposta_pagamento_rapporti|function/i.test(error.message) ? "Esegui su Supabase lo script 0088_data_pagamento_rapporti.sql" : "Errore: " + error.message);
+    const quanti = `${n} ${n === 1 ? "rapportino" : "rapportini"}`;
+    setStato(togli ? `${quanti}: tolta la data di pagamento` : pagati ? `${quanti} ${n === 1 ? "segnato pagato" : "segnati pagati"} il ${dataIt(data)}` : `${quanti} da pagare entro il ${dataIt(data)}`);
+    if (!togli && pagati) {
+      setPagatiOra((x) => new Set([...x, ...ids]));
+      setRapporti((rr) => (rr ?? []).map((r) => (ids.includes(r.id) ? { ...r, data_pagamento: data } : r)));
+    }
+    setScelti(new Set());
+    setSceltaPag(null);
+    await carica();
+    if (togli || !pagati) await ricarica();
   };
 
   // "Già conteggiato" (Fatto conto = Si): il rapportino resta da riscuotere, ma si sa che è già nel conto fatto al cliente
@@ -340,7 +367,7 @@ export default function ContiClienti() {
                           <thead><tr>
                             {puoModificare && <th><input type="checkbox" aria-label="Tutti" checked={scelti.size === rapporti.length && rapporti.length > 0}
                               onChange={(e) => setScelti(e.target.checked ? new Set(rapporti.map((r) => r.id)) : new Set())} /></th>}
-                            <th>N.</th><th>Data</th><th className="tec">Tecnico</th><th>Attività</th><th>Conteggiato</th><th className="destra">Importo</th><th className="destra">Prev. non appr.</th><th className="centro">Pagato</th><th />
+                            <th>N.</th><th>Data</th><th className="tec">Tecnico</th><th>Attività</th><th>Conteggiato</th><th className="destra">Importo</th><th className="destra">Prev. non appr.</th><th className="pag-prevista">Pagamento</th><th className="centro">Pagato</th><th />
                           </tr></thead>
                           <tbody>
                             {rapporti.map((r) => (
@@ -355,6 +382,12 @@ export default function ContiClienti() {
                                   {conteggiato(r) && r.conteggiato_il && (() => { const g = giorniDa(r.conteggiato_il)!; return <span className={`data-conteggio ${classeGiorni(g)}`}>il {dataIt(r.conteggiato_il)} · {g} gg</span>; })()}</td>
                                 <td className="destra imp">{r.importo ? euro(r.importo) : ""}</td>
                                 <td className="destra imp-na">{r.non_approvato > 0 ? <span className="bollino-na">{euro(r.non_approvato)}</span> : ""}</td>
+                                <td className="pag-prevista">{r.data_pagamento && (() => {
+                                  const scad = r.data_pagamento < oggiIso();
+                                  return <span className={`bollino-pagamento${pagatiOra.has(r.id) ? " fatto" : scad ? " scaduto" : ""}`}
+                                    title={pagatiOra.has(r.id) ? "Data del pagamento" : scad ? "Data di pagamento passata: non ancora pagato" : "Data di pagamento prevista"}>
+                                    {pagatiOra.has(r.id) ? "pagato il" : "entro il"} {dataIt(r.data_pagamento)}</span>;
+                                })()}</td>
                                 <td className="pagato centro">
                                   <label className="spunta-pagato" title={pagatiOra.has(r.id) ? "Pagato: togli la spunta se è un errore" : "Segna questo rapportino come pagato"}>
                                     <input type="checkbox" disabled={!puoModificare} checked={pagatiOra.has(r.id)} onChange={(e) => segnaPagato(r, e.target.checked)} />
@@ -372,6 +405,10 @@ export default function ContiClienti() {
                               Segna riscossi {scelti.size ? `(${scelti.size} · ${euro(rapporti.filter((r) => scelti.has(r.id)).reduce((s, r) => s + r.importo, 0))})` : ""}
                             </button>
                             <button className="btn grigio" onClick={() => riscuoti(rapporti.map((r) => r.id), c.cliente)}>Riscosso tutto ({euro(c.totale)})</button>
+                            <button className="btn blu" disabled={!scelti.size} title="Metti la stessa data di pagamento a tutti i rapportini spuntati"
+                              onClick={() => apriPagamento([...scelti].filter((id) => !pagatiOra.has(id)))}>
+                              <CalendarDays size={15} /> Data di pagamento{scelti.size ? ` (${scelti.size})` : ""}
+                            </button>
                             <span className="separa-azioni" />
                             {/* Già conteggiati e stampa del conto: solo amministratori */}
                             {admin && (() => {
@@ -403,6 +440,46 @@ export default function ContiClienti() {
         </table>
       )}
 
+      {sceltaPag && (() => {
+        const s = sceltaPag;
+        const lista = (rapporti ?? []).filter((r) => s.ids.includes(r.id));
+        const futura = s.data > oggiIso();
+        const conData = lista.filter((r) => r.data_pagamento).length;
+        return (
+          <div className="velo" onMouseDown={() => setSceltaPag(null)}>
+            <div className="finestra finestra-pagamento" onMouseDown={(e) => e.stopPropagation()}>
+              <div className="finestra-titolo">Data di pagamento – {lista.length} {lista.length === 1 ? "rapportino" : "rapportini"}</div>
+              <div className="finestra-corpo">
+                <label className="fp-data">
+                  <span>Data</span>
+                  <input type="date" value={s.data} onChange={(e) => { const d = e.target.value; setSceltaPag({ ...s, data: d, pagati: d > oggiIso() ? false : s.pagati }); }} />
+                </label>
+                <div className="fp-scelte">
+                  <button className={`dc-scelta${s.pagati ? " attiva" : ""}`} disabled={futura} onClick={() => setSceltaPag({ ...s, pagati: true })}>
+                    <b>✓ Pagati in questa data</b><span>{futura ? "Non si può: la data è nel futuro" : "Escono dal conto del cliente"}</span>
+                  </button>
+                  <button className={`dc-scelta${!s.pagati ? " attiva" : ""}`} onClick={() => setSceltaPag({ ...s, pagati: false })}>
+                    <b>📅 Da pagare entro questa data</b><span>Restano da riscuotere, con la data accanto</span>
+                  </button>
+                </div>
+                <div className="fp-elenco">
+                  {lista.map((r) => (
+                    <div key={r.id}><b>n. {r.numero}</b> · {dataIt(r.data)}<span style={{ flex: 1 }} />{r.data_pagamento && <span className="piccolo">ora: {dataIt(r.data_pagamento)}</span>}<b>{r.importo ? euro(r.importo) : ""}</b></div>
+                  ))}
+                </div>
+              </div>
+              <div className="finestra-piede">
+                {conData > 0 && <button className="btn grigio" onClick={() => salvaPagamento(true)}>Togli la data</button>}
+                <span style={{ flex: 1 }} />
+                <button className="btn grigio" onClick={() => setSceltaPag(null)}>Annulla</button>
+                <button className="btn blu" disabled={!s.data} onClick={() => salvaPagamento()}>
+                  {s.pagati ? `Segna pagati il ${dataIt(s.data)}` : `Da pagare entro il ${dataIt(s.data)}`} · {euro(lista.reduce((t, r) => t + r.importo, 0))}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {chiediData && (
         <div className="velo" onMouseDown={() => setChiediData(null)}>
           <div className="finestra finestra-data-conto" onMouseDown={(e) => e.stopPropagation()}>

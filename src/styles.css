@@ -1924,7 +1924,7 @@ tr.oltre .barra-soglia span { background: #e5484d; }
 .dettaglio-conto > td { background: #fafcfc; padding: 10px 12px 14px 32px !important; }
 .rapporti-conto { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .rapporti-conto th, .rapporti-conto td { padding: 5px 6px; border-bottom: 1px solid #edf0f1; }
-.attivita-conto { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attivita-conto { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .azioni-conto { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
   .tabella-conti thead { display: none; }
@@ -1952,6 +1952,8 @@ tr.oltre .barra-soglia span { background: #e5484d; }
   .rapporti-conto td.tec { grid-area: t; font-size: 13px; color: #1f5fbf; }
   .dettaglio-conto > td { display: block !important; }
   .rapporti-conto td.fatto { display: none; }
+  .rapporti-conto td.pag-prevista { grid-column: 2 / -1; }
+  .rapporti-conto td.pag-prevista:empty { display: none; }
   .attivita-conto { grid-area: a; max-width: none; white-space: normal; font-size: 12.5px; color: var(--tenue); }
   .riepilogo-conti { grid-template-columns: 1fr 1fr; gap: 8px; }
   .riepilogo-conti .carta-conto:last-child { grid-column: 1 / -1; }
@@ -3005,3 +3007,22 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .azioni-accordo { white-space: nowrap; display: inline-flex; gap: 10px; }
 @media (max-width: 700px) { .accordo-cliente, .accordo-note { grid-column: auto; } }
 .dia-nome { font-weight: 700; text-align: left; padding: 0; color: inherit; overflow-wrap: anywhere; }
+
+/* Conti Clienti: data di pagamento su più rapportini */
+.rapporti-conto .pag-prevista { white-space: nowrap; }
+.bollino-pagamento { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: #e8f0fb; color: #1f5fbf; }
+.bollino-pagamento.scaduto { background: #fde8e8; color: #b42318; }
+.bollino-pagamento.fatto { background: #e6f4ea; color: #1d7a3a; }
+.azioni-conto .btn { display: inline-flex; align-items: center; gap: 5px; }
+.finestra-pagamento { width: min(520px, calc(100vw - 24px)); }
+.finestra-pagamento .finestra-corpo { display: flex; flex-direction: column; gap: 12px; }
+.fp-data { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.fp-data input { font: inherit; padding: 7px 10px; border: 1px solid var(--bordo); border-radius: 8px; }
+.fp-scelte { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fp-scelte .dc-scelta.attiva { border-color: #1f5fbf; background: #eef4fd; box-shadow: 0 0 0 1px #1f5fbf inset; }
+.fp-scelte .dc-scelta:disabled { opacity: .5; cursor: not-allowed; }
+.fp-elenco { max-height: 220px; overflow: auto; border: 1px solid var(--bordo); border-radius: 8px; }
+.fp-elenco > div { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid #edf0f1; font-size: 13.5px; }
+.fp-elenco > div:last-child { border-bottom: none; }
+.finestra-pagamento .finestra-piede { flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) { .fp-scelte { grid-template-columns: 1fr; } }
