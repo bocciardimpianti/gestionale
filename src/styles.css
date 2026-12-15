@@ -3004,3 +3004,4 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .accordi-chiamata tr.scaduto td { color: #9aa3ad; }
 .azioni-accordo { white-space: nowrap; display: inline-flex; gap: 10px; }
 @media (max-width: 700px) { .accordo-cliente, .accordo-note { grid-column: auto; } }
+.dia-nome { font-weight: 700; text-align: left; padding: 0; color: inherit; overflow-wrap: anywhere; }

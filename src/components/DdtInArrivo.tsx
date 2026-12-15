@@ -104,6 +104,15 @@ export default function DdtInArrivo({ onFinito, puoImportare, onCorreggi }: {
     if (data?.[0]) onCorreggi(data[0] as Record<string, unknown>);
     else setStato(`Il DDT n. ${numero} non si trova più: premi Riprova per importarlo.`);
   };
+  // DDT già importato: si apre la sua scheda
+  const apriDdt = async (x: InArrivo) => {
+    if (!x.ddt_id) return vediPdf(x);
+    const { data } = await supabase.from("ddt_acquisto").select("*, fornitore:fornitori(nome)").eq("id", x.ddt_id).maybeSingle();
+    if (!data) { setStato("Il DDT non si trova più (forse è nel Cestino): apro il PDF."); return vediPdf(x); }
+    const r = { ...(data as Record<string, unknown>) };
+    for (const [k, v] of Object.entries(r)) if (v && typeof v === "object" && !Array.isArray(v) && "nome" in v) r[k] = (v as { nome: unknown }).nome;
+    onCorreggi(r);
+  };
   const cambiaStato = async (x: InArrivo, stato: string, messaggio: string | null, ddt_id: number | null = null) => {
     await supabase.from("ddt_in_arrivo").update({ stato, messaggio, ddt_id, aggiornato_il: new Date().toISOString() }).eq("id", x.id);
     await carica();
@@ -137,12 +146,15 @@ export default function DdtInArrivo({ onFinito, puoImportare, onCorreggi }: {
         return (
           <div key={x.id} className="dia-riga">
             <span className={`etichetta-pdf ${s.classe}`}>{s.testo}</span>
-            <span className="dia-testi"><b>{x.nome_file}</b>
+            <span className="dia-testi"><button type="button" className="link dia-nome" title={x.stato === "importato" && x.ddt_id ? "Apri il DDT" : "Vedi il PDF"}
+              onClick={() => (x.stato === "importato" && x.ddt_id ? apriDdt(x) : vediPdf(x))}>{x.nome_file}</button>
               <span className="piccolo">arrivato {new Date(x.creato_il).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}{x.messaggio ? ` · ${x.messaggio}` : ""}</span></span>
             {puoImportare && (["da_controllare", "errore"].includes(x.stato) || (x.stato === "in_corso" && !passo)) && <>
-              <button type="button" className="btn blu piccolo-btn" onClick={() => apri(x)}>Controlla</button>
+              <button type="button" className="btn grigio piccolo-btn" onClick={() => vediPdf(x)}>Vedi PDF</button>
+              <button type="button" className="btn blu piccolo-btn" title="Apre la finestra di importazione con il DDT già letto, per controllarlo e salvarlo" onClick={() => apri(x)}>Controlla e importa</button>
               <button type="button" className="btn grigio piccolo-btn" onClick={() => confirm(`Scartare "${x.nome_file}"? Non verrà importato.`) && cambiaStato(x, "scartato", "Scartato a mano")}>Scarta</button>
             </>}
+            {x.stato === "importato" && x.ddt_id && <button type="button" className="btn blu piccolo-btn" onClick={() => apriDdt(x)}>Apri DDT</button>}
             {x.stato === "scartato" && <>
               <button type="button" className="btn grigio piccolo-btn" onClick={() => vediPdf(x)}>Vedi PDF</button>
               {/già stato caricato/.test(x.messaggio ?? "") && <button type="button" className="btn grigio piccolo-btn" onClick={() => apriGiaCaricato(x)}>Apri quello già caricato</button>}
