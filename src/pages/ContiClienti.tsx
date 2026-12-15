@@ -16,7 +16,8 @@ import { fatturaEasyfatt, righeDdt, scaricaEasyfatt, type RigaFattura } from "..
 // non_approvato: preventivi non approvati dei rapportini divisi (script 0061). Si vedono a parte, in arancione:
 // non entrano nel "Da riscuotere" né nella soglia, ma il cliente li ha in sospeso.
 type Conto = { cliente_id: number; cliente: string; telefono: string | null; rapporti: number; totale: number; non_approvato: number; conteggiato: number; conteggiato_dal: string | null; dal: string; al: string;
-  soglia: number; soglia_personale: boolean; oltre: boolean };
+  soglia: number; soglia_personale: boolean; oltre: boolean; acconti?: number };
+type Acconto = { id: number; data: string; importo: number; note: string | null };
 type Rapporto = { id: number; numero: number | null; data: string; tecnico: string | null; attivita: string | null; importo: number; non_approvato: number; fatto_conto: string | null; conteggiato_il?: string | null; data_pagamento?: string | null };
 
 type Filtro = "scelti" | "conteggiati" | "non" | "tutti";
@@ -52,6 +53,7 @@ export default function ContiClienti() {
     if (clienteAperto) {
       const { data } = await supabase.rpc("rapporti_da_riscuotere_cliente", { p_cliente: clienteAperto.cliente_id });
       setRapporti(((data ?? []) as Rapporto[]).map((r) => ({ ...r, importo: Number(r.importo), non_approvato: Number(r.non_approvato ?? 0) })));
+      await caricaAcconti(clienteAperto.cliente_id);
     }
   };
   const [conti, setConti] = useState<Conto[] | null>(null);
@@ -63,6 +65,13 @@ export default function ContiClienti() {
   const [rapporti, setRapporti] = useState<Rapporto[] | null>(null);
   const [scelti, setScelti] = useState<Set<number>>(new Set());
   const [sogliaGenerale, setSogliaGenerale] = useState<string>("");
+  // Acconti aperti del cliente aperto (null = script 0089 non ancora eseguito)
+  const [acconti, setAcconti] = useState<Acconto[] | null>([]);
+  const caricaAcconti = async (cliente: number) => {
+    const { data, error } = await supabase.from("acconti_clienti").select("id, data, importo, note").eq("cliente_id", cliente).is("chiuso_il", null).order("data").order("id");
+    setAcconti(error ? null : ((data ?? []) as Acconto[]).map((a) => ({ ...a, importo: Number(a.importo) })));
+  };
+  const [nuovoAcc, setNuovoAcc] = useState<{ c: Conto; importo: string; data: string; note: string } | null>(null);
 
   const carica = useCallback(async () => {
     const { data, error } = await supabase.rpc("conti_clienti");
@@ -73,7 +82,7 @@ export default function ContiClienti() {
         : /conti_clienti|function/i.test(error.message) ? "Esegui su Supabase lo script 0040_conti_clienti.sql" : error.message);
     }
     setErrore("");
-    setConti(((data ?? []) as Conto[]).map((c) => ({ ...c, totale: Number(c.totale), non_approvato: Number(c.non_approvato ?? 0), conteggiato: Number(c.conteggiato ?? 0), soglia: Number(c.soglia) })));
+    setConti(((data ?? []) as Conto[]).map((c) => ({ ...c, totale: Number(c.totale), non_approvato: Number(c.non_approvato ?? 0), conteggiato: Number(c.conteggiato ?? 0), soglia: Number(c.soglia), acconti: Number(c.acconti ?? 0) })));
     const { data: s } = await supabase.rpc("soglia_conto_predefinita");
     if (s != null) setSogliaGenerale(String(s).replace(".", ","));
     controllaConti();
@@ -82,7 +91,8 @@ export default function ContiClienti() {
 
   const apri = async (c: Conto) => {
     if (aperto === c.cliente_id) { setAperto(null); return; }
-    setAperto(c.cliente_id); setRapporti(null); setScelti(new Set()); setPagatiOra(new Set());
+    setAperto(c.cliente_id); setRapporti(null); setScelti(new Set()); setPagatiOra(new Set()); setAcconti([]);
+    caricaAcconti(c.cliente_id);
     const { data, error } = await supabase.rpc("rapporti_da_riscuotere_cliente", { p_cliente: c.cliente_id });
     if (error) return setStato("Errore: " + error.message);
     setRapporti(((data ?? []) as Rapporto[]).map((r) => ({ ...r, importo: Number(r.importo), non_approvato: Number(r.non_approvato ?? 0) })));
@@ -139,6 +149,26 @@ export default function ContiClienti() {
     if (togli || !pagati) await ricarica();
   };
 
+  // Acconti sul conto del cliente (sul totale dei rapportini già conteggiati)
+  const salvaAcconto = async () => {
+    if (!nuovoAcc) return;
+    const importo = numero(nuovoAcc.importo);
+    if (!importo || Number.isNaN(importo) || importo <= 0) return setStato("Errore: scrivi l'importo dell'acconto");
+    if (!nuovoAcc.data) return setStato("Errore: scegli la data dell'acconto");
+    const { error } = await supabase.from("acconti_clienti").insert({ cliente_id: nuovoAcc.c.cliente_id, importo, data: nuovoAcc.data, note: nuovoAcc.note.trim() || null });
+    if (error) return setStato(/acconti_clienti|relation|schema cache/i.test(error.message) ? "Esegui su Supabase lo script 0089_acconti_clienti.sql" : "Errore: " + error.message);
+    setStato(`${nuovoAcc.c.cliente}: acconto di ${euro(importo)} del ${dataIt(nuovoAcc.data)} registrato`);
+    setNuovoAcc(null);
+    await ricarica();
+  };
+  const eliminaAcconto = async (a: Acconto) => {
+    if (!confirm(`Eliminare l'acconto di ${euro(a.importo)} del ${dataIt(a.data)}?`)) return;
+    const { error } = await supabase.from("acconti_clienti").delete().eq("id", a.id);
+    if (error) return setStato("Errore: " + error.message);
+    setStato(`Acconto di ${euro(a.importo)} eliminato`);
+    await ricarica();
+  };
+
   // "Già conteggiato" (Fatto conto = Si): il rapportino resta da riscuotere, ma si sa che è già nel conto fatto al cliente
   const conteggiato = (r: Rapporto) => /^s/i.test(r.fatto_conto ?? "");
   // Data del conto: oggi, oppure quella di un conto già fatto per il cliente (rapportino dimenticato)
@@ -163,10 +193,10 @@ export default function ContiClienti() {
   };
 
   // Stampa del conto per il cliente: si scelgono i rapportini (di partenza i già conteggiati) e cosa mettere
-  const [sceltaStampa, setSceltaStampa] = useState<{ c: Conto; ids: Set<number>; filtro: Filtro } & OpzioniConto | null>(null);
+  const [sceltaStampa, setSceltaStampa] = useState<{ c: Conto; ids: Set<number>; filtro: Filtro; conAcconti: boolean } & Omit<OpzioniConto, "acconti"> | null>(null);
   const apriStampa = (c: Conto) => {
     const lista = (rapporti ?? []).filter((r) => !pagatiOra.has(r.id));
-    setSceltaStampa({ c, ...filtroIniziale(lista), materiali: true, prezzi: false, nonApprovati: lista.some((r) => r.non_approvato > 0) });
+    setSceltaStampa({ c, ...filtroIniziale(lista), materiali: true, prezzi: false, nonApprovati: lista.some((r) => r.non_approvato > 0), conAcconti: !!acconti?.length });
   };
   // "scelti": i rapportini spuntati nell'elenco del cliente prima di aprire la finestra
   const passa = (r: Rapporto, f: Filtro) => f === "tutti" || (f === "scelti" ? scelti.has(r.id) : (f === "conteggiati") === conteggiato(r));
@@ -179,7 +209,8 @@ export default function ContiClienti() {
   };
   const stampa = async () => {
     if (!sceltaStampa) return;
-    const { c, ids, filtro: _f, ...opzioni } = sceltaStampa;
+    const { c, ids, filtro: _f, conAcconti, ...resto } = sceltaStampa;
+    const opzioni: OpzioniConto = { ...resto, acconti: conAcconti ? (acconti ?? []) : [] };
     const lista = (rapporti ?? []).filter((r) => ids.has(r.id) && !pagatiOra.has(r.id) && passa(r, sceltaStampa.filtro));
     if (!lista.length) return;
     const finestra = window.open("", "_blank");
@@ -284,7 +315,8 @@ export default function ContiClienti() {
     const q = cerca.trim().toLowerCase();
     return (conti ?? []).filter((c) => (!soloOltre || c.oltre) && (!q || c.cliente.toLowerCase().includes(q)));
   }, [conti, cerca, soloOltre]);
-  const totale = (conti ?? []).reduce((s, c) => s + c.totale, 0);
+  const totale = (conti ?? []).reduce((s, c) => s + c.totale - (c.acconti ?? 0), 0);
+  const totaleAcconti = (conti ?? []).reduce((s, c) => s + (c.acconti ?? 0), 0);
   const totaleNo = (conti ?? []).reduce((s, c) => s + c.non_approvato, 0);
   const conPrev = (conti ?? []).filter((c) => c.non_approvato > 0).length;
   const oltre = (conti ?? []).filter((c) => c.oltre);
@@ -305,12 +337,12 @@ export default function ContiClienti() {
       {stato && <p className={stato.startsWith("Errore") ? "errore" : "ok"}>{stato}</p>}
 
       <div className="riepilogo-conti">
-        <div className="carta-conto"><span>Da riscuotere in totale</span><b>{euro(totale)}</b><small>{conti?.length ?? 0} clienti</small></div>
+        <div className="carta-conto"><span>Da riscuotere in totale</span><b>{euro(totale)}</b><small>{conti?.length ?? 0} clienti{totaleAcconti > 0 ? ` · acconti già tolti ${euro(totaleAcconti)}` : ""}</small></div>
         <div className="carta-conto prev-na"><span>Preventivi non approvati</span><b>{euro(totaleNo)}</b><small>{conPrev ? `${conPrev} ${conPrev === 1 ? "cliente" : "clienti"} · non compresi nel da riscuotere` : "nessuno"}</small></div>
         <button className={`carta-conto${oltre.length ? " allarme" : ""}${soloOltre ? " attiva" : ""}`} onClick={() => setSoloOltre(!soloOltre)}
           title={soloOltre ? "Mostra tutti i clienti" : "Mostra solo i clienti oltre la soglia"}>
           <span>{oltre.length ? <><AlertTriangle size={15} /> Oltre la soglia</> : "Oltre la soglia"}</span>
-          <b>{oltre.length}</b><small>{oltre.length ? euro(oltre.reduce((s, c) => s + c.totale, 0)) : "nessun cliente"}{soloOltre ? " · solo questi" : ""}</small>
+          <b>{oltre.length}</b><small>{oltre.length ? euro(oltre.reduce((s, c) => s + c.totale - (c.acconti ?? 0), 0)) : "nessun cliente"}{soloOltre ? " · solo questi" : ""}</small>
         </button>
         <div className="carta-conto">
           <span>Soglia di avviso generale</span>
@@ -341,9 +373,10 @@ export default function ContiClienti() {
                   <td className="destra">{c.rapporti}</td>
                   <td>{dataIt(c.dal)}</td>
                   <td className="destra importo-conto">
-                    <b>{euro(c.totale)}</b>
-                    <span className="barra-soglia"><span style={{ width: `${Math.min(100, (c.totale / Math.max(c.soglia, 1)) * 100)}%` }} /></span>
+                    <b>{euro(c.totale - (c.acconti ?? 0))}</b>
+                    <span className="barra-soglia"><span style={{ width: `${Math.min(100, ((c.totale - (c.acconti ?? 0)) / Math.max(c.soglia, 1)) * 100)}%` }} /></span>
                     {c.conteggiato > 0 && <small className="gia-conteggiato">di cui già conteggiati {euro(c.conteggiato)}</small>}
+                    {(c.acconti ?? 0) > 0 && <small className="acconti-ricevuti">acconti ricevuti −{euro(c.acconti ?? 0)}</small>}
                   </td>
                   <td className="destra giorni-conto">{(() => { const g = giorniDa(c.conteggiato_dal); return g === null ? "" : <span className={`bollino-giorni ${classeGiorni(g)}`} title={`Conteggiati dal ${dataIt(c.conteggiato_dal)}`}>{g} {g === 1 ? "giorno" : "giorni"}</span>; })()}</td>
                   <td className="destra importo-na">{c.non_approvato > 0 ? <span className="bollino-na">{euro(c.non_approvato)}</span> : ""}</td>
@@ -399,6 +432,43 @@ export default function ContiClienti() {
                             ))}
                           </tbody>
                         </table>
+                        {(() => {
+                          const lista = acconti ?? [];
+                          const totAcc = lista.reduce((t, a) => t + a.importo, 0);
+                          const daPagare = rapporti.filter((r) => !pagatiOra.has(r.id));
+                          const cont = daPagare.filter(conteggiato).reduce((t, r) => t + r.importo, 0);
+                          const base = cont > 0 ? cont : daPagare.reduce((t, r) => t + r.importo, 0);
+                          if (!lista.length && !puoModificare) return null;
+                          return (
+                            <div className="acconti-conto">
+                              <div className="ac-testa">
+                                <b>💶 Acconti</b>
+                                {lista.length > 0 ? (
+                                  <span className="ac-conto">
+                                    {cont > 0 ? "Conto fatto" : "Da riscuotere"} {euro(base)} − acconti {euro(totAcc)} = <b className={base - totAcc <= 0 ? "ac-saldato" : ""}>resta {euro(Math.max(0, base - totAcc))}</b>
+                                    {base - totAcc < 0 && <span className="ac-credito"> · in più {euro(totAcc - base)}</span>}
+                                  </span>
+                                ) : <span className="piccolo">{acconti === null ? "Per usare gli acconti esegui su Supabase lo script 0089_acconti_clienti.sql" : "Nessun acconto: se il cliente paga una parte del conto, segnala qui senza scegliere i rapportini"}</span>}
+                                <span style={{ flex: 1 }} />
+                                {puoModificare && acconti !== null && <button className="btn verde-conteggio" onClick={() => setNuovoAcc({ c, importo: "", data: oggiIso(), note: "" })}>+ Acconto</button>}
+                              </div>
+                              {lista.length > 0 && (
+                                <div className="ac-elenco">
+                                  {lista.map((a) => (
+                                    <span key={a.id} className="ac-voce">
+                                      <b>{euro(a.importo)}</b> il {dataIt(a.data)}{a.note ? <span className="piccolo"> · {a.note}</span> : null}
+                                      {puoModificare && <button className="link" title="Elimina l'acconto" onClick={() => eliminaAcconto(a)}>✕</button>}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {lista.length > 0 && cont > 0 && base - totAcc <= 0 && (
+                                <div className="ac-saldato-msg">Gli acconti coprono il conto fatto: segna pagati i rapportini già conteggiati e gli acconti si chiudono da soli.</div>
+                              )}
+                              {lista.length > 0 && <div className="piccolo ac-nota">Quando paghi l'ultimo rapportino conteggiato, gli acconti si chiudono da soli.</div>}
+                            </div>
+                          );
+                        })()}
                         {puoModificare && (
                           <div className="azioni-conto">
                             <button className="btn blu" disabled={!scelti.size} onClick={() => riscuoti([...scelti], c.cliente)}>
@@ -440,6 +510,42 @@ export default function ContiClienti() {
         </table>
       )}
 
+      {nuovoAcc && (() => {
+        const a = nuovoAcc;
+        const lista = (rapporti ?? []).filter((r) => !pagatiOra.has(r.id));
+        const cont = lista.filter(conteggiato).reduce((t, r) => t + r.importo, 0);
+        const base = cont > 0 ? cont : lista.reduce((t, r) => t + r.importo, 0);
+        const gia = (acconti ?? []).reduce((t, x) => t + x.importo, 0);
+        const v = numero(a.importo);
+        const resta = base - gia - (Number.isNaN(v) ? 0 : v);
+        return (
+          <div className="velo" onMouseDown={() => setNuovoAcc(null)}>
+            <div className="finestra finestra-pagamento" onMouseDown={(e) => e.stopPropagation()}>
+              <div className="finestra-titolo">Acconto – {a.c.cliente}</div>
+              <div className="finestra-corpo">
+                <div className="ac-riepilogo">
+                  <span>{cont > 0 ? "Conto fatto (rapportini già conteggiati)" : "Da riscuotere (nessun rapportino ancora conteggiato)"}</span><b>{euro(base)}</b>
+                  {gia > 0 && <><span>Acconti già ricevuti</span><b>−{euro(gia)}</b></>}
+                  <span>Resta dopo questo acconto</span><b className={resta <= 0 ? "ac-saldato" : ""}>{euro(resta)}</b>
+                </div>
+                <label className="fp-data"><span>Importo</span>
+                  <input inputMode="decimal" autoFocus placeholder="es. 500" value={a.importo} onChange={(e) => setNuovoAcc({ ...a, importo: e.target.value })}
+                    onKeyDown={(e) => e.key === "Enter" && salvaAcconto()} /> €</label>
+                <label className="fp-data"><span>Data</span>
+                  <input type="date" value={a.data} onChange={(e) => setNuovoAcc({ ...a, data: e.target.value })} /></label>
+                <label className="fp-data"><span>Note</span>
+                  <input style={{ flex: 1 }} placeholder="es. bonifico, contanti, assegno…" value={a.note} onChange={(e) => setNuovoAcc({ ...a, note: e.target.value })} /></label>
+                {resta < 0 && <p className="piccolo" style={{ color: "#b42318", margin: 0 }}>L'acconto supera quello che resta da pagare di {euro(-resta)}.</p>}
+              </div>
+              <div className="finestra-piede">
+                <span style={{ flex: 1 }} />
+                <button className="btn grigio" onClick={() => setNuovoAcc(null)}>Annulla</button>
+                <button className="btn blu" disabled={!(v > 0)} onClick={salvaAcconto}>Registra acconto{v > 0 ? ` di ${euro(v)}` : ""}</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {sceltaPag && (() => {
         const s = sceltaPag;
         const lista = (rapporti ?? []).filter((r) => s.ids.includes(r.id));
@@ -606,6 +712,7 @@ export default function ContiClienti() {
                   <label><input type="checkbox" checked={s.materiali} onChange={(e) => cambia({ materiali: e.target.checked })} /> Elenco dei materiali di ogni rapportino</label>
                   <label className={s.materiali ? "" : "spento"}><input type="checkbox" disabled={!s.materiali} checked={s.prezzi && s.materiali} onChange={(e) => cambia({ prezzi: e.target.checked })} /> Prezzi dei materiali</label>
                   <label><input type="checkbox" checked={s.nonApprovati} onChange={(e) => cambia({ nonApprovati: e.target.checked })} /> Preventivi non approvati <span className="piccolo">(a parte, fuori dal totale)</span></label>
+                  {!!acconti?.length && <label><input type="checkbox" checked={s.conAcconti} onChange={(e) => cambia({ conAcconti: e.target.checked })} /> Acconti ricevuti ({euro(acconti.reduce((t, a) => t + a.importo, 0))}) e quanto resta da pagare</label>}
                 </div>
               </div>
               <div className="finestra-piede">

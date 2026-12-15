@@ -423,7 +423,7 @@ export function htmlPreventivoImpaginato(d: { cliente: string; data: unknown; ti
 export type VoceConto = { descrizione: string; quantita: number | null; unita_misura: string | null; totale: number | null };
 export type RapportoConto = { numero: number | null; data: string; attivita: string | null; importo: number;
   materiali: VoceConto[]; nonApprovati: VoceConto[] };
-export type OpzioniConto = { materiali: boolean; prezzi: boolean; nonApprovati: boolean };
+export type OpzioniConto = { materiali: boolean; prezzi: boolean; nonApprovati: boolean; acconti?: { data: string; importo: number; note: string | null }[] };
 export function stampaConto(cliente: string, rapporti: RapportoConto[], piede: PiedePreventivo | null, o: OpzioniConto) {
   const r2 = (x: number) => Math.round(x * 100) / 100;
   const totale = r2(rapporti.reduce((t, r) => t + Number(r.importo || 0), 0));
@@ -458,6 +458,9 @@ export function stampaConto(cliente: string, rapporti: RapportoConto[], piede: P
   tr { break-inside: avoid; }
   .totale { margin: 12px 0 0 auto; width: 45%; background: #1e88e5; color: #fff; padding: 8px 12px; display: flex; justify-content: space-between; align-items: baseline; break-inside: avoid; }
   .totale b { font-size: 18px; }
+  table.acconti { width: 45%; margin: 6px 0 0 auto; }
+  tr.acconto td { padding: 3px 6px; border-bottom: 1px solid #dcecfb; font-size: 11px; }
+  .totale.resta { margin-top: 6px; background: #123b45; }
   .nota { font-size: 10px; color: #555; margin-top: 6px; text-align: right; }
   .na { margin-top: 22px; border: 1.5px dashed #c2611a; padding: 6px 8px; }
   .na h3 { color: #c2611a; font-size: 14px; margin: 0 0 2px; }
@@ -509,6 +512,12 @@ export function stampaConto(cliente: string, rapporti: RapportoConto[], piede: P
   </tbody>
 </table>
 <div class="totale"><span>Totale</span><b>${euro(totale) || "0,00 €"}</b></div>
+${o.acconti?.length ? `<table class="acconti">
+  <tbody>
+    ${o.acconti.map((a) => `<tr class="acconto"><td>Acconto ricevuto il ${dataIt(a.data)}${a.note ? ` (${esc(a.note)})` : ""}</td><td class="importo">− ${euro(a.importo)}</td></tr>`).join("")}
+  </tbody>
+</table>
+<div class="totale resta"><span>Resta da pagare</span><b data-resta>${euro(Math.max(0, r2(totale - o.acconti.reduce((t, a) => t + Number(a.importo || 0), 0)))) || "0,00 €"}</b></div>` : ""}
 </div>
 <div class="nota">Importi IVA esclusa</div>
 ${conNo.length ? `<div class="na" data-totale>
@@ -538,6 +547,8 @@ ${piede && (piede.riga1 || piede.riga2) ? `<div class="piede">${esc(piede.riga1)
     for (const blocco of document.querySelectorAll("[data-totale]")) {
       const somma = [...blocco.querySelectorAll("tr.rapporto td.importo")].reduce((t, c) => t + numero(c.textContent), 0);
       const dove = blocco.querySelector(".totale b"); if (dove) dove.textContent = euro(Math.round(somma * 100) / 100);
+      const resta = blocco.querySelector("[data-resta]");
+      if (resta) { const acc = [...blocco.querySelectorAll("tr.acconto td.importo")].reduce((t, c) => t + Math.abs(numero(c.textContent)), 0); resta.textContent = euro(Math.max(0, Math.round((somma - acc) * 100) / 100)); }
     }
   };
   for (const el of document.querySelectorAll(".foglio td, .foglio h2, .foglio h3, .foglio .sotto, .foglio .nota, .foglio .piede, .foglio .dest .nome, .foglio .data-luogo, .foglio .totale span"))
