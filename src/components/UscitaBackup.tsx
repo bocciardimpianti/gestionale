@@ -72,7 +72,7 @@ export default function UscitaBackup({ soloBackup, onEsci, onAnnulla }: {
             {soloBackup ? "Salva sul computer" : "Prima di uscire vuoi salvare sul computer"} un backup completo del gestionale?
           </p>
           <p className="piccolo">
-            Contiene tutti i dati in Excel (un foglio per sezione), una copia completa per il ripristino e le foto e firme dei rapporti.
+            Contiene tutti i dati in Excel (un foglio per sezione), una copia completa per il ripristino, le foto, le firme e i video dei rapporti, i PDF dei DDT, i documenti delle spese e i progetti dei clienti.
             Ti verrà chiesto dove salvarlo: è proposta la cartella Documenti.
           </p>
           <div className="tipo-backup">

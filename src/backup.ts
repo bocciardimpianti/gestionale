@@ -33,14 +33,46 @@ const TABELLE: { tabella: string; foglio: string; ordine: string; intera?: boole
   { tabella: "profili", foglio: "Utenti", ordine: "email", intera: true },
   { tabella: "permessi", foglio: "Permessi", ordine: "utente_id", intera: true },
   { tabella: "registro", foglio: "Registro attività", ordine: "id" },
+  { tabella: "acconti_clienti", foglio: "Acconti clienti", ordine: "id" },
+  { tabella: "accordi_chiamata", foglio: "Accordi diritto chiamata", ordine: "cliente_id" },
+  { tabella: "fasce_chiamata", foglio: "Fasce diritto chiamata", ordine: "km_fino", intera: true },
+  { tabella: "fgas", foglio: "F-gas", ordine: "id" },
+  { tabella: "spese_aziendali", foglio: "Spese aziendali", ordine: "id" },
+  { tabella: "documenti_spese", foglio: "Documenti spese", ordine: "id" },
+  { tabella: "progetti_file", foglio: "Progetti e documenti", ordine: "id" },
+  { tabella: "progetti_visti", foglio: "Progetti visti", ordine: "progetto_id", intera: true },
+  { tabella: "ddt_in_arrivo", foglio: "DDT in arrivo", ordine: "id" },
+  { tabella: "prelievi_ddt", foglio: "Prelievi DDT", ordine: "id" },
+  { tabella: "movimenti_materiali", foglio: "Movimenti materiali", ordine: "id" },
+  { tabella: "unioni_materiali", foglio: "Unioni materiali", ordine: "id" },
+  { tabella: "materiali_impianto", foglio: "Materiali impianto", ordine: "id" },
+  { tabella: "correzioni_impianti", foglio: "Correzioni impianti", ordine: "id" },
+  { tabella: "voci_impianto", foglio: "Voci impianto", ordine: "id", intera: true },
+  { tabella: "voci_impianto_kit", foglio: "Voci impianto kit", ordine: "id", intera: true },
+  { tabella: "ambienti_tipo", foglio: "Ambienti tipo", ordine: "id", intera: true },
+  { tabella: "ambienti_tipo_voci", foglio: "Ambienti tipo voci", ordine: "ambiente_id", intera: true },
+  { tabella: "serie_civili", foglio: "Serie civili", ordine: "id", intera: true },
+  { tabella: "serie_frutti", foglio: "Serie frutti", ordine: "serie_id", intera: true },
+  { tabella: "quadri_contenitori", foglio: "Quadri contenitori", ordine: "id", intera: true },
+  { tabella: "lavori_categorie", foglio: "Lavori categorie", ordine: "id", intera: true },
+  { tabella: "lavori_categorie_materiali", foglio: "Lavori categorie materiali", ordine: "categoria_id", intera: true },
+  { tabella: "lavori_preventivo", foglio: "Lavori preventivo", ordine: "id", intera: true },
+  { tabella: "tariffe_preventivo", foglio: "Tariffe preventivo", ordine: "id", intera: true },
+  { tabella: "impostazioni", foglio: "Impostazioni", ordine: "chiave", intera: true },
+  { tabella: "sezioni", foglio: "Sezioni", ordine: "ordine", intera: true },
+  { tabella: "sinonimi_ricerca", foglio: "Sinonimi ricerca", ordine: "nome", intera: true },
+  { tabella: "preferenze_utente", foglio: "Preferenze utenti", ordine: "utente_id", intera: true },
 ];
 
 // File (foto e firme) collegati ai record: archivio file e colonne che contengono il percorso
 const FILE: { archivio: string; tabella: string; colonne: string[] }[] = [
-  { archivio: "rapporti", tabella: "rapporti", colonne: ["firma", "foto1", "foto2", "foto3", "foto4"] },
+  { archivio: "rapporti", tabella: "rapporti", colonne: ["firma", "foto1", "foto2", "foto3", "foto4", "video1", "video2"] },
   { archivio: "materiali", tabella: "materiali", colonne: ["foto"] },
   { archivio: "preventivi", tabella: "preventivi", colonne: ["firma"] },
   { archivio: "ddt_acquisto", tabella: "ddt_acquisto", colonne: ["pdf"] },
+  { archivio: "ddt_acquisto", tabella: "ddt_in_arrivo", colonne: ["percorso"] },
+  { archivio: "spese", tabella: "documenti_spese", colonne: ["percorso"] },
+  { archivio: "progetti", tabella: "progetti_file", colonne: ["percorso"] },
 ];
 
 // Righe di dettaglio senza date proprie: nel backup incrementale vanno con il documento modificato
@@ -130,15 +162,19 @@ export async function creaBackup(
 
   // Foto e firme
   const percorsi: { archivio: string; percorso: string }[] = [];
+  const visti = new Set<string>();
   for (const f of FILE) {
     if (f.archivio === "materiali" && !opzioni.fotoMateriali) continue;
     for (const r of dati[f.tabella] ?? []) {
-      for (const c of f.colonne) if (typeof r[c] === "string" && r[c]) percorsi.push({ archivio: f.archivio, percorso: r[c] as string });
+      for (const c of f.colonne) if (typeof r[c] === "string" && r[c] && !visti.has(`${f.archivio}/${r[c]}`)) {
+        visti.add(`${f.archivio}/${r[c]}`);
+        percorsi.push({ archivio: f.archivio, percorso: r[c] as string });
+      }
     }
   }
   let mancanti = 0;
   for (const [i, f] of percorsi.entries()) {
-    if (i % 10 === 0) avanzamento(`Download foto e firme… ${i}/${percorsi.length}`);
+    if (i % 10 === 0) avanzamento(`Download foto, firme, video e documenti… ${i}/${percorsi.length}`);
     const { data } = await supabase.storage.from(f.archivio).download(f.percorso);
     if (data) zip.file(`foto/${f.archivio}/${f.percorso}`, data);
     else mancanti++;
@@ -156,10 +192,10 @@ export async function creaBackup(
       "",
       "Dati gestionale.xlsx  tutte le tabelle, un foglio per tabella",
       "dati.json             gli stessi dati in formato completo (per un eventuale ripristino)",
-      `foto/                 foto e firme dei rapporti${opzioni.fotoMateriali ? ", foto dei materiali" : " (foto dei materiali escluse)"}`,
+      `foto/                 foto, firme e video dei rapporti, PDF dei DDT, documenti delle spese, progetti e documenti dei clienti${opzioni.fotoMateriali ? ", foto dei materiali" : " (foto dei materiali escluse)"}`,
       "",
       ...TABELLE.map((t) => `${t.foglio}: ${dati[t.tabella].length} righe`),
-      `Foto e firme: ${percorsi.length - mancanti} file${mancanti ? ` (${mancanti} non scaricati)` : ""}`,
+      `File (foto, firme, video, PDF, documenti): ${percorsi.length - mancanti} file${mancanti ? ` (${mancanti} non scaricati)` : ""}`,
     ].join("\r\n"),
   );
 

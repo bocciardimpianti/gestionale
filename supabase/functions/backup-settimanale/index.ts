@@ -6,6 +6,7 @@
 //   segreto su Supabase (Edge Functions → Secrets): BACKUP_TOKEN = una parola lunga inventata da te
 //   la stessa parola va nello script Google (TOKEN).
 // Le foto e i PDF non sono dentro: restano nell'archivio file di Supabase e in Drive.
+// Non vanno nel backup solo le chiavi segrete delle notifiche e gli indirizzi tecnici dei telefoni iscritti.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
 const TABELLE = [
@@ -14,6 +15,9 @@ const TABELLE = [
   "scadenziario", "richieste", "fgas", "spese_aziendali", "progetti_file", "archivi", "tipologie_pagamento", "modalita_pagamento",
   "banche", "province", "nazioni", "periodi", "stati_documento", "tariffe", "tariffe_preventivo", "unita_misura", "note_dashboard",
   "sezioni", "profili", "permessi", "sinonimi_ricerca", "registro",
+  "acconti_clienti", "accordi_chiamata", "fasce_chiamata", "impostazioni", "documenti_spese", "progetti_visti", "preferenze_utente",
+  "unioni_materiali", "correzioni_impianti", "voci_impianto", "voci_impianto_kit", "ambienti_tipo", "ambienti_tipo_voci",
+  "serie_civili", "serie_frutti", "quadri_contenitori", "lavori_categorie", "lavori_categorie_materiali", "lavori_preventivo",
 ];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
