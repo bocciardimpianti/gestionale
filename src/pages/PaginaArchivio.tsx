@@ -855,7 +855,7 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
         />
       )}
 
-      {documentiSpese && <DocumentiSpese onChiudi={() => setDocumentiSpese(false)} />}
+      {documentiSpese && <DocumentiSpese onChiudi={() => setDocumentiSpese(false)} onSpeseCreate={() => carica(true)} />}
       {impiantiStorico && <ImpiantiDaStorico onChiudi={() => setImpiantiStorico(false)} onFinito={() => carica(true)} />}
       {riordina && <RiordinaDescrizioni onChiudi={() => setRiordina(false)} onFinito={() => carica(true)} />}
       {unisciDoppi && <UnisciDoppioni onChiudi={() => setUnisciDoppi(false)} onFinito={() => carica(true)} />}

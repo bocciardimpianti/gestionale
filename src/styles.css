@@ -2807,3 +2807,30 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .riga-invio { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
 .invia-preventivo .pdf-pronto { animation: pulsa 1s ease-in-out infinite alternate; }
 @keyframes pulsa { from { box-shadow: 0 0 0 0 rgba(18,140,74,.5); } to { box-shadow: 0 0 0 6px rgba(18,140,74,0); } }
+
+/* Spese aziendali: spese ricavate da un file (lette dall'IA o scritte a mano) */
+.sf-leggi { background: linear-gradient(135deg, #8a5cf6, #5b6cf0); color: #fff; border: 0; display: inline-flex; align-items: center; gap: 5px; }
+.sf-leggi:hover:not(:disabled) { filter: brightness(1.08); }
+.ds-voce .piccolo-btn { display: inline-flex; align-items: center; gap: 4px; }
+.finestra-spese-file { width: min(860px, 97vw); }
+.finestra-spese-file .finestra-corpo { max-height: 72vh; overflow-y: auto; }
+.sf-file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.sf-file b { flex: 1 1 200px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-file .btn { display: inline-flex; align-items: center; gap: 5px; }
+.sf-attesa { display: flex; align-items: center; gap: 10px; color: #5b6cf0; font-weight: 600; padding: 18px 4px; }
+.sf-rotella { width: 18px; height: 18px; border: 3px solid #d9dcfb; border-top-color: #5b6cf0; border-radius: 50%; animation: sf-gira .8s linear infinite; }
+@keyframes sf-gira { to { transform: rotate(360deg); } }
+.sf-ok { color: #006300; background: #e9f7e9; border-radius: 6px; padding: 6px 10px; }
+.sf-righe { display: grid; gap: 8px; margin-bottom: 10px; }
+.sf-riga { display: grid; grid-template-columns: 140px 170px 1fr 110px auto; gap: 8px; align-items: end; border: 1px solid #e1e0d9; border-radius: 8px; padding: 8px; }
+.sf-riga label { display: grid; gap: 2px; font-size: 11.5px; color: #52514e; min-width: 0; }
+.sf-riga input, .sf-riga select { height: 34px; border: 1px solid #c3c2b7; border-radius: 6px; background: #fff; font: inherit; font-size: 13.5px; padding: 0 6px; min-width: 0; }
+.sf-importo input { text-align: right; }
+.sf-totale { font-weight: 600; color: #123b45; }
+.finestra-spese-file .finestra-piede { flex-wrap: wrap; gap: 8px; }
+.finestra-spese-file .finestra-piede .btn { flex-shrink: 0; white-space: nowrap; width: auto; padding-left: 14px; padding-right: 14px; }
+@media (max-width: 640px) {
+  .sf-riga { grid-template-columns: 1fr 1fr; }
+  .sf-descr { grid-column: 1 / -1; }
+  .sf-togli { justify-self: end; }
+}

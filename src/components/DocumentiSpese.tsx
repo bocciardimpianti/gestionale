@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, ExternalLink, FileSpreadsheet, FileText, FileUp, Image as IconaFoto, Trash2 } from "lucide-react";
+import { Camera, ExternalLink, FileSpreadsheet, FileText, FileUp, Image as IconaFoto, PencilLine, Sparkles, Trash2 } from "lucide-react";
+import SpeseDaFile from "./SpeseDaFile";
 import { supabase } from "../supabase";
 import { useAuth } from "../auth";
 import { urlFirmato } from "./CampoImmagine";
@@ -21,7 +22,7 @@ const genere = (d: { nome_file: string; tipo_file: string | null }) =>
     : /sheet|excel|csv|spreadsheet/i.test(d.tipo_file ?? "") || /\.(xlsx?|xlsm|csv|ods)$/i.test(d.nome_file) ? "excel"
       : /^image\//.test(d.tipo_file ?? "") ? "foto" : "altro";
 
-export default function DocumentiSpese({ onChiudi }: { onChiudi: () => void }) {
+export default function DocumentiSpese({ onChiudi, onSpeseCreate }: { onChiudi: () => void; onSpeseCreate?: () => void }) {
   const { puo } = useAuth();
   const [documenti, setDocumenti] = useState<Documento[] | null>(null);
   const [errore, setErrore] = useState("");
@@ -30,6 +31,7 @@ export default function DocumentiSpese({ onChiudi }: { onChiudi: () => void }) {
   const [tipoSpesa, setTipoSpesa] = useState("");
   const [inCorso, setInCorso] = useState(false);
   const [sopra, setSopra] = useState(false);
+  const [lavoro, setLavoro] = useState<{ d: Documento; modo: "leggi" | "mano" } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const fotoRef = useRef<HTMLInputElement>(null);
   const touch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
@@ -164,13 +166,25 @@ export default function DocumentiSpese({ onChiudi }: { onChiudi: () => void }) {
                         onClick={() => aggiorna(d, { stato: d.stato === "Elaborato" ? "Da elaborare" : "Elaborato" })}>
                         {d.stato === "Elaborato" ? "✓ Elaborato" : "Da elaborare"}
                       </button>
+                      {puoCaricare && genere(d) !== "excel" && <button type="button" className="btn sf-leggi piccolo-btn" onClick={() => setLavoro({ d, modo: "leggi" })} title="L'IA legge il file e propone le spese da controllare"><Sparkles size={14} /> Leggi</button>}
+                      {puoCaricare && <button type="button" className="btn blu piccolo-btn" onClick={() => setLavoro({ d, modo: "mano" })} title="Scrivi tu data e importo"><PencilLine size={14} /> Crea spesa</button>}
                       <button type="button" className="btn grigio piccolo-btn" onClick={() => apri(d)} title="Apri"><ExternalLink size={14} /></button>
                       {puoEliminare && <button type="button" className="btn grigio piccolo-btn" onClick={() => elimina(d)} title="Elimina"><Trash2 size={14} /></button>}
                     </li>
                   ))}
                 </ul>
               )}
-          <p className="piccolo ds-nota">I file restano archiviati qui. La lettura automatica delle spese da PDF ed Excel verrà aggiunta quando avremo deciso come interpretarli.</p>
+          <p className="piccolo ds-nota">Per ogni file: <b>✨ Leggi</b> fa leggere il file all'IA (PDF, foto, CSV) e ti propone le spese già compilate; <b>✍️ Crea spesa</b> le scrivi tu. In entrambi i casi controlli e poi salvi: le spese compaiono nell'elenco e il file passa a "Elaborato". I file Excel con tante righe si caricano meglio con "Importa da Excel".</p>
+          {lavoro && (
+            <SpeseDaFile file={lavoro.d} modo={lavoro.modo} onApri={() => apri(lavoro.d)} onChiudi={() => setLavoro(null)}
+              onSalvate={(n) => {
+                const d = lavoro.d;
+                setLavoro(null);
+                setDocumenti((ds) => ds?.map((x) => (x.id === d.id ? { ...x, stato: "Elaborato", spese_create: (x.spese_create ?? 0) + n } : x)) ?? null);
+                setStato(`${n === 1 ? "1 spesa salvata" : `${n} spese salvate`} da "${d.nome_file}".`);
+                onSpeseCreate?.();
+              }} />
+          )}
         </div>
         <div className="finestra-piede">
           <span style={{ flex: 1 }} />
