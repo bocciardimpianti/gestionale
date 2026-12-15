@@ -37,6 +37,8 @@ export interface Profilo {
   prezzi?: boolean;
   // Titolare, Tecnico, Commerciale, Amministrativo, Magazzino (solo descrittiva; i permessi restano quelli scelti)
   mansione?: string | null;
+  // Vede "totale preventivo" e "guadagno" nei rapportini; null = in base alla mansione (Titolare, Amministrativo) (script 0086)
+  guadagno?: boolean | null;
 }
 
 export interface Sezione {
@@ -46,7 +48,9 @@ export interface Sezione {
   ordine: number;
 }
 
-export type Permesso = { utente_id: string; sezione: string } & Record<Azione, boolean>;
+// "Quali vede" (script 0086): tutti, solo i suoi, i suoi + lo storico dei clienti per cui ha lavorato
+export type Portata = "tutti" | "propri" | "propri_clienti";
+export type Permesso = { utente_id: string; sezione: string; portata?: Portata } & Record<Azione, boolean>;
 
 // Chiama la funzione server riservata all'admin
 export async function adminUtenti(azione: string, dati: Record<string, unknown>) {

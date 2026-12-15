@@ -878,7 +878,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
 
   // Totali in fondo alla scheda (Pagamento in contanti … Totale)
   const piedeTotali = () => {
-    const ufficio = profilo?.ruolo === "admin" || ["Titolare", "Amministrativo"].includes(String(profilo?.mansione ?? ""));
+    const ufficio = profilo?.ruolo === "admin" || (profilo?.guadagno ?? ["Titolare", "Amministrativo"].includes(String(profilo?.mansione ?? "")));
     const piede = cfg.piede && senzaPrezzi(cfg.piede, vedePrezzi).filter((c) => (!c.soloUfficio || ufficio) && (!c.mostraSe || c.mostraSe(dati)));
     return !!piede?.length && (
           <div className="piede-totali">
