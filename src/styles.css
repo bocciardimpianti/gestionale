@@ -2834,3 +2834,12 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
   .sf-descr { grid-column: 1 / -1; }
   .sf-togli { justify-self: end; }
 }
+
+/* Video nei rapportini (linguetta Dettaglio) */
+.limite-video { font-weight: 500; font-size: 11px; color: #7a5300; background: #fff4d6; border: 1px solid #f0d58a; border-radius: 10px; padding: 1px 8px; margin-left: 6px; white-space: nowrap; }
+.cornice-immagine.cornice-video { height: auto; min-height: 90px; }
+.cornice-video .contenuto-immagine { flex-wrap: wrap; }
+.video-rapporto { width: 260px; max-width: 100%; max-height: 180px; border-radius: 6px; background: #000; display: block; }
+.cornice-video > label { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 0; }
+.cornice-video .limite-video { flex: 0 0 auto; align-self: center; }
+.cornice-video .suggerimento-foto.errore { color: #c0392b; }

@@ -10,6 +10,7 @@ import { TestoConTecnici } from "./NomeTecnico";
 import CampoDocumento from "./CampoDocumento";
 import AggiungiDaDdt, { type MaterialeDaDdt } from "./AggiungiDaDdt";
 import SceltaPreventivo, { SEPARATORE_RIF, testoRiferimento } from "./SceltaPreventivo";
+import CampoVideo from "./CampoVideo";
 import CampoImmagine, { immagineDa, Miniatura, riduci, urlFirmato } from "./CampoImmagine";
 import { eUnitaEsterna, gasDaDescrizione, GAS_REFRIGERANTI, testoUnitaInterne } from "../clima";
 import { applicaCorrezioni, impiantiDaRapportino } from "../impiantiAuto";
@@ -481,7 +482,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         record[c.chiave] = 0;
         continue;
       }
-      if ((c.tipo === "foto" || c.tipo === "firma" || c.tipo === "pdf") && v instanceof Blob) continue;
+      if ((c.tipo === "foto" || c.tipo === "firma" || c.tipo === "pdf" || c.tipo === "video") && v instanceof Blob) continue;
+      // Video mai messi: non si scrivono, così il rapportino si salva anche senza lo script 0085
+      if (c.tipo === "video" && vuoto(v) && vuoto(valori[c.chiave])) continue;
       record[c.chiave] =
         c.tipo === "booleano" ? !!v
         : c.tipo === "numero" || c.tipo === "euro" ? (vuoto(v) ? null : Number(v))
@@ -592,20 +595,23 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       // Senza lo script 0038 il rapportino si salva lo stesso: manca solo il segno "Già inserito"
       if (!error) prelieviDdt.current = [];
     }
-    const immagini = tuttiCampi.filter((c) => c.tipo === "foto" || c.tipo === "firma" || c.tipo === "pdf");
+    const immagini = tuttiCampi.filter((c) => c.tipo === "foto" || c.tipo === "firma" || c.tipo === "pdf" || c.tipo === "video");
     const daAggiornare: Record<string, string> = {};
     for (const c of immagini) {
       const v = dati[c.chiave];
       if (!(v instanceof Blob)) continue;
       setStato(`Caricamento ${c.etichetta.toLowerCase()}…`);
-      const percorso = `${id}/${c.chiave}-${Date.now()}.${v.type === "application/pdf" ? "pdf" : v.type === "image/png" ? "png" : "jpg"}`;
-      const up = await supabase.storage.from(cfg.sezione).upload(percorso, v, { contentType: v.type || "image/jpeg" });
-      if (up.error) return setStato("Errore nel caricamento: " + up.error.message);
+      const estensione = c.tipo === "video"
+        ? (/quicktime/.test(v.type) ? "mov" : /webm/.test(v.type) ? "webm" : /3gpp/.test(v.type) ? "3gp" : "mp4")
+        : v.type === "application/pdf" ? "pdf" : v.type === "image/png" ? "png" : "jpg";
+      const percorso = `${id}/${c.chiave}-${Date.now()}.${estensione}`;
+      const up = await supabase.storage.from(cfg.sezione).upload(percorso, v, { contentType: v.type || (c.tipo === "video" ? "video/mp4" : "image/jpeg") });
+      if (up.error) return setStato("Errore nel caricamento: " + (c.tipo === "video" && /size|large|exceed|413/i.test(up.error.message) ? "il video è troppo grande (max 50 MB): registralo in Full HD o più corto" : up.error.message));
       daAggiornare[c.chiave] = percorso;
     }
     if (Object.keys(daAggiornare).length) {
       const agg = await supabase.from(cfg.tabella).update(daAggiornare).eq("id", id);
-      if (agg.error) return setStato("Errore: " + agg.error.message);
+      if (agg.error) return setStato("Errore: " + (/video/.test(agg.error.message) ? "per i video esegui su Supabase lo script 0085_video_rapportini.sql" : agg.error.message));
     }
     const vecchi = immagini
       .map((c) => valori[c.chiave])
@@ -713,6 +719,12 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                 if (finestra) finestra.location.href = url;
               }}>Apri {String(dati[c.chiave]).split("/").pop()}</button>
             : <span className="piccolo">Nessun PDF (il DDT non è stato caricato da PDF)</span>}
+        </div>
+      );
+    if (c.tipo === "video")
+      return (
+        <div key={c.chiave} style={{ gridColumn: `${aCapo ? "1 / " : ""}span ${(c.larghezza ?? 2) * 2}` }}>
+          <CampoVideo archivio={cfg.sezione} etichetta={c.etichetta} valore={dati[c.chiave]} modificabile={modificabile} onCambia={(v) => cambia(c.chiave, v)} />
         </div>
       );
     if (c.tipo === "foto" || c.tipo === "firma")

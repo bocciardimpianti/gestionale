@@ -17,7 +17,7 @@ import { CATEGORIE, DA_CONTROLLARE, categoriaDa } from "./categorie";
 export interface Campo {
   chiave: string;
   etichetta: string;
-  tipo?: "testo" | "area" | "scelta" | "telefono" | "titolo" | "data" | "riferimento" | "ora" | "numero" | "euro" | "booleano" | "foto" | "firma" | "email" | "pdf";
+  tipo?: "testo" | "area" | "scelta" | "telefono" | "titolo" | "data" | "riferimento" | "ora" | "numero" | "euro" | "booleano" | "foto" | "firma" | "email" | "pdf" | "video";
   // Sul telefono il campo va in cima alla scheda (es. il cliente nel rapportino)
   primoSuTelefono?: boolean;
   // Solo per titolari e amministrazione (admin o mansione Titolare / Amministrativo), es. il guadagno sul preventivo
@@ -786,6 +786,9 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "foto2", etichetta: "Foto 2", tipo: "foto", larghezza: 2, linguetta: "Dettaglio" },
       { chiave: "foto3", etichetta: "Foto 3", tipo: "foto", larghezza: 2, linguetta: "Dettaglio" },
       { chiave: "foto4", etichetta: "Foto 4", tipo: "foto", larghezza: 2, linguetta: "Dettaglio" },
+      // Video dell'intervento, max 30 secondi l'uno (script 0085)
+      { chiave: "video1", etichetta: "Video", tipo: "video", larghezza: 2, linguetta: "Dettaglio" },
+      { chiave: "video2", etichetta: "Video 2", tipo: "video", larghezza: 2, linguetta: "Dettaglio" },
       // Unità esterna del climatizzatore montata: foto della targhetta con la matricola (script 0041)
       { chiave: "foto_matricola", etichetta: "Foto matricola unità esterna", tipo: "foto", larghezza: 2, linguetta: "Dettaglio" },
       { chiave: "matricola_da_fare", etichetta: "Foto matricola da fare", tipo: "booleano", larghezza: 1, linguetta: "Dettaglio" },
