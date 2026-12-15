@@ -2981,3 +2981,9 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
   .pu-permessi { padding: 10px 10px 0; }
   .pu-salva { margin: 8px -10px 0; }
 }
+
+/* Progetti e preventivi fornitori: comandi di modifica solo dopo "Modifica" */
+.ep-modifica { margin-left: auto; background: #fff; color: #0e7c86; border: 1px solid #0e7c86; display: inline-flex; align-items: center; gap: 4px; }
+.ep-modifica.attivo { background: #0e7c86; color: #fff; }
+.ep-modifica-comandi { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 3px 6px; border-radius: 8px; background: #fff8e6; border: 1px dashed #e0b44a; }
+.pc-file .ep-modifica { margin-left: 0; }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Upload } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Pencil, Upload } from "lucide-react";
 import { registra, supabase } from "../supabase";
 import { apriProgetto, ALTRO, PREVENTIVI_FORNITORI, CATEGORIE_PROGETTO, categoriaDi, EVENTO_PROGETTI, FOTO, iconaCategoria, senzaDoppioni, type ProgettoFile } from "../progettiClienti";
 import { scritteDaPdf } from "../ddtPdf";
@@ -16,6 +16,7 @@ export default function ProgettiCliente({ clienteId, modificabile, soloPreventiv
   const [file, setFile] = useState<ProgettoFile[] | null>(null);
   const [errore, setErrore] = useState("");
   const [chiuse, setChiuse] = useState<Set<string>>(new Set());
+  const [inModifica, setInModifica] = useState<number | null>(null);
   const [stato, setStato] = useState("");
   const scegli = useRef<HTMLInputElement>(null);
 
@@ -83,10 +84,14 @@ export default function ProgettiCliente({ clienteId, modificabile, soloPreventiv
                 <span className="piccolo">{new Date(x.creato_il).toLocaleDateString("it-IT")}{x.dimensione ? ` · ${dimensione(x.dimensione)}` : ""}{x.cartella ? ` · Drive: ${x.cartella}` : ""}</span>
                 <MailProgetto mail={x.mail} />
                 {modificabile && <>
-                  <select value={x.categoria ?? ALTRO.nome} title="Sposta in un'altra cartella" onChange={(e) => cambia(x, { categoria: e.target.value })}>
-                    {NOMI_CATEGORIE.map((n) => <option key={n} value={n}>{iconaCategoria(n)} {n}</option>)}
-                  </select>
-                  <button type="button" className="btn grigio piccolo-btn" title="Non è di questo cliente: torna tra i file da smistare" onClick={() => confirm(`"${x.nome_file}" non è di questo cliente? Torna tra i file da smistare (sezione Clienti).`) && cambia(x, { cliente_id: null, stato: "da_smistare" })}>Non è suo</button>
+                  {inModifica === x.id && <>
+                    <select value={x.categoria ?? ALTRO.nome} title="Sposta in un'altra cartella" onChange={(e) => { setInModifica(null); cambia(x, { categoria: e.target.value }); }}>
+                      {NOMI_CATEGORIE.map((n) => <option key={n} value={n}>{iconaCategoria(n)} {n}</option>)}
+                    </select>
+                    <button type="button" className="btn grigio piccolo-btn" title="Non è di questo cliente: torna tra i file da smistare" onClick={() => confirm(`"${x.nome_file}" non è di questo cliente? Torna tra i file da smistare (sezione Clienti).`) && (setInModifica(null), cambia(x, { cliente_id: null, stato: "da_smistare" }))}>Non è suo</button>
+                  </>}
+                  <button type="button" className={`btn piccolo-btn ep-modifica${inModifica === x.id ? " attivo" : ""}`} title={inModifica === x.id ? "Chiudi la modifica" : "Cambia cartella o togli dal cliente"}
+                    onClick={() => setInModifica(inModifica === x.id ? null : x.id)}>{inModifica === x.id ? <><Check size={14} /> Fatto</> : <><Pencil size={14} /> Modifica</>}</button>
                 </>}
               </div>
             ))}

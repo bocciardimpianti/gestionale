@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileStack, FolderOpen, RefreshCw, Search } from "lucide-react";
+import { Check, FileStack, FolderOpen, Pencil, RefreshCw, Search } from "lucide-react";
 import { leggiTutto, supabase } from "../supabase";
 import { useAuth } from "../auth";
 import { apriProgetto, eRecente, EVENTO_PROGETTI, EVENTO_VISTI, iconaCategoria, PREVENTIVI_FORNITORI, segnaVisti, senzaDoppioni, smistaProgetti, type ProgettoFile } from "../progettiClienti";
@@ -37,6 +37,8 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
   const [clienti, setClienti] = useState<{ id: number; nome: string }[]>([]);
   const [scelte, setScelte] = useState<Record<number, string>>({});
   const [inCorso, setInCorso] = useState(false);
+  // File in modifica: cartella, "Non è suo" e "Scarta" compaiono solo dopo "Modifica" (per non toccarli per sbaglio)
+  const [inModifica, setInModifica] = useState<number | null>(null);
   // Preventivi fornitori: cartella del fornitore aperta ("" = tutte) e file già visti da me (script 0078)
   const [cartella, setCartella] = useState("");
   const [visti, setVisti] = useState<Set<number> | null>(null);
@@ -177,12 +179,16 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
                   {!assegnato(x) && <span className="ep-assegna"><Autocompleta id={`ep-${x.id}`} valore={scelte[x.id] ?? ""} opzioni={clienti.map((c) => c.nome)} placeholder="Scegli il cliente…"
                     onCambia={(t) => setScelte((s) => ({ ...s, [x.id]: t }))} />
                     <button type="button" className="btn blu piccolo-btn" onClick={() => assegna(x)}>Assegna</button></span>}
-                  {!preventivi && <select value={x.categoria ?? "Altro"} title="Sposta in un'altra cartella" onChange={(e) => cambia(x, { categoria: e.target.value }, `"${x.nome_file}" → ${e.target.value}`)}>
-                    {NOMI_CATEGORIE.map((n) => <option key={n} value={n}>{iconaCategoria(n)} {n}</option>)}
-                  </select>}
-                  {assegnato(x) && <button type="button" className="btn grigio piccolo-btn" title="Non è di questo cliente"
-                    onClick={() => confirm(`Togliere "${x.nome_file}" da ${x.cliente?.nome}?`) && cambia(x, { cliente_id: null, stato: "da_smistare" }, "Tolto dal cliente")}>Non è suo</button>}
-                  <button type="button" className="btn grigio piccolo-btn" onClick={() => confirm(`Scartare "${x.nome_file}"? Non comparirà più (resta su Drive).`) && cambia(x, { stato: "scartato" }, "Scartato")}>Scarta</button>
+                  {inModifica === x.id && <span className="ep-modifica-comandi">
+                    {!preventivi && <select value={x.categoria ?? "Altro"} title="Sposta in un'altra cartella" onChange={(e) => { setInModifica(null); cambia(x, { categoria: e.target.value }, `"${x.nome_file}" → ${e.target.value}`); }}>
+                      {NOMI_CATEGORIE.map((n) => <option key={n} value={n}>{iconaCategoria(n)} {n}</option>)}
+                    </select>}
+                    {assegnato(x) && <button type="button" className="btn grigio piccolo-btn" title="Non è di questo cliente"
+                      onClick={() => confirm(`Togliere "${x.nome_file}" da ${x.cliente?.nome}?`) && (setInModifica(null), cambia(x, { cliente_id: null, stato: "da_smistare" }, "Tolto dal cliente"))}>Non è suo</button>}
+                    <button type="button" className="btn grigio piccolo-btn" onClick={() => confirm(`Scartare "${x.nome_file}"? Non comparirà più (resta su Drive).`) && (setInModifica(null), cambia(x, { stato: "scartato" }, "Scartato"))}>Scarta</button>
+                  </span>}
+                  <button type="button" className={`btn piccolo-btn ep-modifica${inModifica === x.id ? " attivo" : ""}`} title={inModifica === x.id ? "Chiudi la modifica" : "Cambia cartella, togli dal cliente o scarta"}
+                    onClick={() => setInModifica(inModifica === x.id ? null : x.id)}>{inModifica === x.id ? <><Check size={14} /> Fatto</> : <><Pencil size={14} /> Modifica</>}</button>
                 </>}
               </div>
             </div>
