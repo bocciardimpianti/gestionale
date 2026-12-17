@@ -96,6 +96,8 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
     setScheda({ ...proposti, ...base, ...extra });
   };
   const [righe, setRighe] = useState<Riga[]>([]);
+  const righeRef = useRef<Riga[]>([]);
+  righeRef.current = righe;
   const [visibili, setVisibili] = useState<Riga[]>([]);
   const [cartelle, setCartelle] = useState<Cartella[]>([]);
   const [vista, setVista] = useState<Vista>({ tipo: "tutti" });
@@ -224,12 +226,14 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
         const r = { ...(data as unknown as Record<string, unknown>) };
         for (const [k, v] of Object.entries(r)) if (v && typeof v === "object" && "nome" in v) r[k] = (v as { nome: unknown }).nome;
         setScheda(r);
+        // Record appena creato (es. preventivo duplicato): si aggiorna anche l'elenco
+        if (!righeRef.current.some((x) => Number(x.id) === Number(id))) carica(true);
       });
     };
     apriDaIndirizzo();
     window.addEventListener("hashchange", apriDaIndirizzo);
     return () => window.removeEventListener("hashchange", apriDaIndirizzo);
-  }, [cfg.tabella, cfg.select]);
+  }, [cfg.tabella, cfg.select, carica]);
 
   // Arrivo dalle richieste di intervento: nuovo rapportino già compilato, oppure il rapportino collegato
   useEffect(() => {
