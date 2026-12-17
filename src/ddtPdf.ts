@@ -34,6 +34,9 @@ export interface DdtPdf {
   avvisi: string[];
   // Lettura automatica (nessuna lettura su misura): numero e data sono correggibili, il fornitore va cercato
   generico?: boolean;
+  // Copia del DDT senza prezzi (es. la "copia firmata" che la MEF manda dopo il ritiro): non si importa, il DDT
+  // con i prezzi arriva a parte
+  senzaPrezzi?: boolean;
   nomeFornitore?: string;
   pivaFornitore?: string;
 }
@@ -169,6 +172,17 @@ function palagini(scritte: Scritta[]): DdtPdf {
 function mef(scritte: Scritta[]): DdtPdf {
   const out: DdtPdf = { modello: "MEF", fornitore: /\bmef\b/i, numeroDdt: "", data: "", note: "", righe: [], errori: [], avvisi: [] };
   const righe = righeDiTesto(scritte);
+  const out2 = mefLeggi(scritte, out, righe);
+  // Copia firmata dopo il ritiro (file "IT10_aaaa_numero.pdf"): colonne senza prezzo e totale
+  const intestazione = righe.find((r) => /^POS\b.*DESCRIZIONE/i.test(r.el.map((e) => e.s.trim()).join(" ")));
+  const conPrezzi = scritte.some((e) => /^(PREZZO|TOTALE €)$/i.test(e.s.trim()) && (!intestazione || Math.abs(e.y - intestazione.y) <= 8));
+  if (intestazione && !conPrezzi && !out2.righe.length && /Documento di Trasporto/i.test(scritte.map((x) => x.s).join(" "))) {
+    out2.senzaPrezzi = true;
+    out2.errori = [`È la copia firmata del DDT${out2.numeroDdt ? ` n. ${out2.numeroDdt}` : ""}, senza prezzi: non si importa. Il DDT con i prezzi la MEF lo manda in un'altra e-mail (file "ddt nr ${out2.numeroDdt || "…"} del ….pdf").`];
+  }
+  return out2;
+}
+function mefLeggi(scritte: Scritta[], out: DdtPdf, righe: ReturnType<typeof righeDiTesto>): DdtPdf {
   const note: string[] = [];
   const testoRiga = (r: { el: Scritta[] }) => r.el.map((e) => e.s.trim()).join(" ");
 

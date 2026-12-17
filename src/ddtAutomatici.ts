@@ -64,6 +64,7 @@ export async function importaDdtInArrivo(avanzamento: (s: string) => void = () =
         const l = await leggiPdfDdt(file, x.nome_file, p);
         const fornitore = l.fornitori.find((f) => f.id === l.fornitoreId) ?? null;
         if (l.doppione) { await fine("scartato", l.doppione); return; }
+        if (l.ddt.senzaPrezzi) { await fine("scartato", l.ddt.errori[0] ?? "Copia del DDT senza prezzi: scartata"); return; }
         // Dai fornitori arrivano anche preventivi, fatture, visure…: se il PDF non si legge come un DDT e il testo
         // non parla di DDT (o dice che è altro) si scarta da solo. Molti DDT (es. Palagini) hanno la scritta
         // "Documento di trasporto" solo disegnata, per questo conta soprattutto se numero e righe si leggono.
