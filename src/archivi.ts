@@ -346,30 +346,29 @@ const azioneInMagazzino = (tabella: TabellaRighe, campo: string, fornitore?: (d:
   },
 });
 
-// Duplica un preventivo con le sue righe e apre la copia (data di oggi, stato "Aperto", senza firma né confronti)
+// Duplica un preventivo: apre un NUOVO preventivo (non ancora salvato) già compilato con cliente, voci, manodopera,
+// foglio guidato e impaginato; diventa un preventivo nuovo solo premendo Salva. Data di oggi, stato "Aperto", senza firma.
 async function duplicaPreventivo(id: number) {
-  const { data: p, error } = await supabase.from("preventivi").select("*").eq("id", id).maybeSingle();
+  const { data: p, error } = await supabase.from("preventivi").select("*, cliente:clienti(nome)").eq("id", id).maybeSingle();
   if (error || !p) return alert("Preventivo non trovato: " + (error?.message ?? ""));
-  if (!confirm(`Creare una copia del preventivo "${String(p.numero ?? "")}"?\nPoi potrai cambiare cliente, voci e prezzi della copia.`)) return;
-  const copia: Record<string, unknown> = { ...p };
-  for (const k of ["id", "creato_il", "modificato_il", "eliminato_il", "gguid_reportone", "firma", "pagata", "data_pagamento", "abbinamenti_confronto", "rapporti_confronto", "creato_da"]) delete copia[k];
-  copia.data = dataIso(new Date());
-  copia.stato = "Aperto";
-  copia.numero = `${String(p.numero ?? "").trim()} (copia)`.trim();
-  if (copia.impaginato && typeof copia.impaginato === "object") {
-    const imp = { ...(copia.impaginato as Record<string, unknown>) };
+  const { data: righe, error: e2 } = await supabase.from("righe_preventivo").select("*").eq("preventivo_id", id).order("ordine").order("id");
+  if (e2) return alert("Materiali del preventivo non letti: " + e2.message);
+  const nuovo: Record<string, unknown> = { ...p, cliente: (p.cliente as { nome?: string } | null)?.nome ?? "" };
+  for (const k of ["id", "creato_il", "modificato_il", "eliminato_il", "gguid_reportone", "firma", "pagata", "data_pagamento", "abbinamenti_confronto", "rapporti_confronto", "creato_da", "configurazione", "impaginato"]) delete nuovo[k];
+  nuovo.data = dataIso(new Date());
+  nuovo.stato = "Aperto";
+  nuovo._righe = ((righe ?? []) as Record<string, unknown>[]).map(({ id: _id, preventivo_id: _p, ...r }) => r);
+  // Non sono campi della scheda: si scrivono insieme al nuovo preventivo quando si salva
+  const extra: Record<string, unknown> = {};
+  if (p.configurazione) extra.configurazione = p.configurazione;
+  if (p.impaginato && typeof p.impaginato === "object") {
+    const imp = { ...(p.impaginato as Record<string, unknown>) };
     delete imp.cliente_testo;
-    copia.impaginato = imp;
+    extra.impaginato = imp;
   }
-  const { data: nuovo, error: e2 } = await supabase.from("preventivi").insert(copia).select("id").single();
-  if (e2 || !nuovo) return alert("Copia non riuscita: " + (e2?.message ?? ""));
-  const { data: righe, error: e3 } = await supabase.from("righe_preventivo").select("*").eq("preventivo_id", id).order("ordine").order("id");
-  if (!e3 && righe?.length) {
-    const nuove = (righe as Record<string, unknown>[]).map(({ id: _id, ...r }) => ({ ...r, preventivo_id: nuovo.id }));
-    const { error: e4 } = await supabase.from("righe_preventivo").insert(nuove);
-    if (e4) alert("Il preventivo è stato copiato, ma non i materiali: " + e4.message);
-  } else if (e3) alert("Il preventivo è stato copiato, ma non i materiali: " + e3.message);
-  location.hash = `#/s/preventivi?apri=${nuovo.id}`;
+  if (Object.keys(extra).length) nuovo._extraNuovo = extra;
+  try { sessionStorage.setItem("nuovo:preventivi", JSON.stringify(nuovo)); } catch { return alert("Non riesco a preparare il nuovo preventivo"); }
+  location.hash = "#/s/preventivi?nuovo=1";
 }
 
 export const ARCHIVI: Record<string, Archivio> = {

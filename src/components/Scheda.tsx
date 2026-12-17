@@ -497,6 +497,8 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     if (cfg.sezione === "rapporti" && dati.foto_matricola && "matricola_da_fare" in record) record.matricola_da_fare = false;
     for (const [k, v] of Object.entries(totali)) if (!k.startsWith("_")) record[k] = v;
     if (nuovo && valori.archivio_id) record.archivio_id = valori.archivio_id;
+    // Dati che non sono campi della scheda ma vanno nel nuovo record (es. foglio guidato e impaginato di un preventivo duplicato)
+    if (nuovo && !idCreato.current && valori._extraNuovo && typeof valori._extraNuovo === "object") Object.assign(record, valori._extraNuovo);
     const rifNonValido = cfg.campi.find((c) => c.tipo === "riferimento" && !vuoto(testoRif[c.chiave]) && vuoto(dati[c.chiave]));
     if (rifNonValido) return setStato(`"${testoRif[rifNonValido.chiave]}" non è presente in ${rifNonValido.riferimentoA}: sceglilo dall'elenco`);
     const obbligatorio = cfg.campi.find((c) => c.obbligatorio && vuoto(record[c.chiave]));

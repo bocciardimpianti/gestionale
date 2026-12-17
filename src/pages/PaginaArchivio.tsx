@@ -215,7 +215,13 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
       // "?nuovo=1" (es. "Nuovo rapportino" nel menu o in "Vai a…"): si apre subito la scheda vuota
       if (parametri.has("nuovo")) {
         history.replaceState(null, "", location.pathname + location.search + percorso);
-        if (puo(cfg.sezione, "creare")) apriNuovo();
+        // Nuovo già compilato (es. "Duplica preventivo"): i valori arrivano da sessionStorage
+        let extra: Record<string, unknown> = {};
+        try {
+          extra = JSON.parse(sessionStorage.getItem(`nuovo:${cfg.tabella}`) ?? "{}") ?? {};
+          sessionStorage.removeItem(`nuovo:${cfg.tabella}`);
+        } catch { /* niente */ }
+        if (puo(cfg.sezione, "creare")) { setScheda(null); window.setTimeout(() => apriNuovo(extra), 0); }
         return;
       }
       const id = parametri.get("apri");
