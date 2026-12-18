@@ -181,6 +181,18 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
   const baseDettatura = useRef<Record<string, string>>({});
   // Telefono: descrizione del materiale mostrata per intero toccandola
   const [descrizioneAperta, setDescrizioneAperta] = useState<number | null>(null);
+  // Doppio clic (o "Vedi scheda" sul telefono) su una riga: apre la scheda del materiale di magazzino
+  const [materialeAperto, setMaterialeAperto] = useState<Record<string, unknown> | null>(null);
+  const apriMateriale = async (id: unknown) => {
+    if (!id || cfg.tabella === "materiali") return;
+    if (!puo("materiali", "vedere")) return alert("Non hai il permesso di vedere il magazzino.");
+    const cm = ARCHIVI.materiali;
+    const { data, error } = await supabase.from(cm.tabella).select(cm.select ?? "*").eq("id", Number(id)).single();
+    if (error || !data) return alert("Materiale non trovato" + (error ? ": " + error.message : ""));
+    const v = { ...(data as unknown as Record<string, unknown>) };
+    for (const [k, x] of Object.entries(v)) if (x && typeof x === "object" && !Array.isArray(x) && "nome" in x) v[k] = (x as { nome: unknown }).nome;
+    setMaterialeAperto(v);
+  };
   const [suggerimenti, setSuggerimenti] = useState<Record<string, Record<string, unknown>[]>>({});
   const tuttiCampi = [...cfg.campi, ...(cfg.piede ?? []), ...(cfg.piedeGruppi ?? []).flatMap((g) => g.campi)];
 
@@ -956,8 +968,11 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                           onChange={(e) => cambiaRiga(i, "descrizione", e.target.value)} />
                       ) : (
                         <button type="button" className={`descrizione-riga${descrizioneAperta === i ? " aperta" : ""}`} title={String(r.descrizione ?? "")}
-                          onClick={() => setDescrizioneAperta(descrizioneAperta === i ? null : i)}>{String(r.descrizione ?? "")}</button>
+                          onClick={() => setDescrizioneAperta(descrizioneAperta === i ? null : i)}
+                          onDoubleClick={() => r.materiale_id && apriMateriale(r.materiale_id)}>{String(r.descrizione ?? "")}</button>
                       )}
+                      {descrizioneAperta === i && !!r.materiale_id && cfg.tabella !== "materiali" &&
+                        <button type="button" className="link vedi-materiale" onClick={() => apriMateriale(r.materiale_id)}>Vedi scheda materiale</button>}
                       {!!r.non_approvato && <span className="tag-non-approvato" title="Preventivo non approvato: non viene fatturato">Prev. non approvato</span>}
                       </span>
                       {quantita ? <span className="quantita-riga">{campo(r, i, quantita)}</span> : <span />}
@@ -997,7 +1012,14 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
             <tbody>
               {righe.map((r, i) => (
                 <tr key={i} className={`${i === rigaSel ? "attiva" : ""}${spuntate.has(i) ? " spuntata" : ""}${r.non_approvato ? " non-approvata" : ""}${r.modificata_il ? " riga-modificata" : ""}${r.solo_preventivo ? " solo-preventivo" : ""}`} onClick={() => setRigaSel(i)}
-                  title={r.modificata_il ? `Materiale cambiato a mano il ${new Date(String(r.modificata_il)).toLocaleDateString("it-IT")}. ${String(r.modifica ?? "")}${r.codice_originale ? ` · codice fornitore ${String(r.codice_originale)}` : ""}` : undefined}>
+                  onDoubleClick={(e) => {
+                    const t = e.target as HTMLElement;
+                    // Nei campi da modificare il doppio clic serve a selezionare il testo
+                    if (!r.materiale_id || t.closest("button, input[type=checkbox], input[type=number], select, textarea")) return;
+                    window.getSelection()?.removeAllRanges();
+                    apriMateriale(r.materiale_id);
+                  }}
+                  title={r.modificata_il ? `Materiale cambiato a mano il ${new Date(String(r.modificata_il)).toLocaleDateString("it-IT")}. ${String(r.modifica ?? "")}${r.codice_originale ? ` · codice fornitore ${String(r.codice_originale)}` : ""}` : r.materiale_id ? "Doppio clic per vedere la scheda del materiale" : undefined}>
                   <td className="indicatore-riga spunta-righe">{modificabile
                     ? <input type="checkbox" aria-label="Seleziona questo materiale" checked={spuntate.has(i)} onClick={(e) => e.stopPropagation()}
                         onChange={(e) => setSpuntate((s0) => { const n = new Set(s0); if (e.target.checked) n.add(i); else n.delete(i); return n; })} />
@@ -1434,6 +1456,15 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         </div>
       )}
       {lettore && <LettoreCodice onLetto={codiceLetto} onChiudi={() => setLettore(false)} />}
+      {materialeAperto && (
+        <div onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <Scheda cfg={ARCHIVI.materiali} valori={materialeAperto} cartelle={[]} nelCestino={!!materialeAperto.eliminato_il}
+            onChiudi={() => setMaterialeAperto(null)}
+            onSalvato={() => setMaterialeAperto(null)}
+            onElimina={() => alert("Per eliminare il materiale aprilo dalla sezione Magazzino")}
+            onSposta={() => alert("Per spostarlo aprilo dalla sezione Magazzino")} />
+        </div>
+      )}
       {sostituisci !== null && (
         <div onMouseDown={(e) => e.stopPropagation()}>
           <CercaMateriale titolo={`Cambia il materiale della riga: ${String(righe[sostituisci]?.descrizione ?? "")}`}

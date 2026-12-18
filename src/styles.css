@@ -1075,6 +1075,9 @@ input, select, button { border-radius: 6px; }
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; height: 38px;
   }
   .descrizione-riga.aperta { white-space: normal; overflow: visible; height: auto; padding: 4px 0; }
+  .descrizione-con-foto:has(.vedi-materiale) { flex-wrap: wrap; }
+  .descrizione-con-foto > button.descrizione-riga.aperta { flex: 1; }
+  .descrizione-con-foto > button.vedi-materiale { flex: 0 0 100%; text-align: left; font-size: 13px; padding: 0 0 4px 0; }
   input.descrizione-riga { text-align: left !important; font-weight: 400; }
   .togli-riga { flex: none; width: 24px; height: 38px; border: 0; background: none; color: var(--errore); display: grid; place-items: center; padding: 0; }
   .riga-codice { align-self: stretch; width: auto; height: 46px; }
