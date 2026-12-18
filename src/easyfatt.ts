@@ -20,8 +20,11 @@ export function divisoIndirizzo(t: string | null | undefined) {
   return { indirizzo: m[1].replace(/[,\s-]+$/, ""), cap: m[2], citta: m[3].trim(), provincia: (m[4] ?? m[5] ?? "").toUpperCase() };
 }
 
-/** Fattura ("I") o DDT ("D") in formato Easyfatt-XML; il numero lo assegna Easy Fatt */
-export function fatturaEasyfatt(c: ClienteFattura, righe: RigaFattura[], data = new Date(), tipo: "I" | "D" = "I") {
+/** Fattura ("I") o DDT ("D") in formato Easyfatt-XML; il numero lo assegna Easy Fatt.
+ *  Di base del cliente vanno solo nome, codice fiscale e partita IVA (per riconoscerlo): indirizzo ed e-mail non
+ *  vanno nel file, così Easy Fatt non modifica l'anagrafica del cliente. Con "datiCompleti" (cliente nuovo in Easy Fatt)
+ *  vanno anche quelli. */
+export function fatturaEasyfatt(c: ClienteFattura, righe: RigaFattura[], data = new Date(), tipo: "I" | "D" = "I", datiCompleti = false) {
   const ind = divisoIndirizzo(c.indirizzo_fatturazione);
   const conPrezzo = righe.filter((r) => r.prezzo != null);
   const imponibile = r2(conPrezzo.reduce((t, r) => t + (r.quantita ?? 1) * (r.prezzo ?? 0), 0));
@@ -66,15 +69,14 @@ export function fatturaEasyfatt(c: ClienteFattura, righe: RigaFattura[], data = 
   </Company>
   <Documents>
     <Document>
-      <CustomerName>${xml(c.nome)}</CustomerName>
+      <CustomerName>${xml(c.nome)}</CustomerName>${datiCompleti ? `
       <CustomerAddress>${xml(ind.indirizzo)}</CustomerAddress>
       <CustomerPostcode>${xml(ind.cap)}</CustomerPostcode>
       <CustomerCity>${xml(ind.citta)}</CustomerCity>
-      <CustomerProvince>${xml(ind.provincia)}</CustomerProvince>
-      <CustomerCountry></CustomerCountry>
-      <CustomerFiscalCode>${xml(c.codice_fiscale ?? "")}</CustomerFiscalCode>
-      <CustomerVatCode>${xml(c.piva ?? "")}</CustomerVatCode>
-      <CustomerEmail>${xml(c.email ?? "")}</CustomerEmail>
+      <CustomerProvince>${xml(ind.provincia)}</CustomerProvince>` : ""}${c.codice_fiscale ? `
+      <CustomerFiscalCode>${xml(c.codice_fiscale)}</CustomerFiscalCode>` : ""}${c.piva ? `
+      <CustomerVatCode>${xml(c.piva)}</CustomerVatCode>` : ""}${datiCompleti && c.email ? `
+      <CustomerEmail>${xml(c.email)}</CustomerEmail>` : ""}
       <DocumentType>${tipo}</DocumentType>
       <Date>${giorno}</Date>
       <Number></Number>

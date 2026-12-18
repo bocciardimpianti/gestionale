@@ -237,11 +237,11 @@ export default function ContiClienti() {
 
   // Fattura per Danea Easy Fatt (file Easyfatt-XML da importare): rapportini scelti, righe riassunte o dettagliate, IVA a scelta
   type SceltaEf = { c: Conto; ids: Set<number>; filtro: Filtro; modo: "riassunta" | "dettagliata"; ivaMateriali: number; ivaManodopera: number;
-    documento: "fattura" | "ddt"; ddtUnaRiga: boolean };
+    documento: "fattura" | "ddt"; ddtUnaRiga: boolean; datiCliente: boolean };
   const [sceltaEf, setSceltaEf] = useState<SceltaEf | null>(null);
   const apriEasyfatt = (c: Conto) => {
     const lista = (rapporti ?? []).filter((r) => !pagatiOra.has(r.id));
-    setSceltaEf({ c, ...filtroIniziale(lista), modo: "riassunta", ivaMateriali: 22, ivaManodopera: 22, documento: "fattura", ddtUnaRiga: false });
+    setSceltaEf({ c, ...filtroIniziale(lista), modo: "riassunta", ivaMateriali: 22, ivaManodopera: 22, documento: "fattura", ddtUnaRiga: false, datiCliente: false });
   };
   const preparaEasyfatt = async () => {
     if (!sceltaEf) return;
@@ -262,7 +262,7 @@ export default function ContiClienti() {
       const mat = ((righe ?? []) as Record<string, unknown>[]).filter((x) => lista.some((r) => daFare(x, r.id)))
         .map((x) => ({ descrizione: String(x.descrizione || x.nome_articolo), quantita: Number(x.quantita ?? 1) || 1, um: (x.unita_misura as string) ?? null }));
       if (!mat.length) return setStato("Nei rapportini scelti non ci sono materiali da mettere nel DDT");
-      scaricaEasyfatt(fatturaEasyfatt(cli as Parameters<typeof fatturaEasyfatt>[0], righeDdt(mat, s.ddtUnaRiga), new Date(), "D"),
+      scaricaEasyfatt(fatturaEasyfatt(cli as Parameters<typeof fatturaEasyfatt>[0], righeDdt(mat, s.ddtUnaRiga), new Date(), "D", s.datiCliente),
         `DDT ${s.c.cliente} ${new Date().toLocaleDateString("it-IT").replace(/\//g, "-")}`);
       setStato(`File DDT per Easy Fatt scaricato (${lista.length} ${lista.length === 1 ? "rapportino" : "rapportini"}): importalo in Easy Fatt e completa i dati del trasporto`);
       return setSceltaEf(null);
@@ -286,7 +286,7 @@ export default function ContiClienti() {
         for (const x of servizi) out.push({ descrizione: x.nome.replace(/\s*\(.*\)$/, "") + (x.dettaglio ? ` (${x.dettaglio})` : ""), prezzo: x.importo, iva: s.ivaManodopera });
       }
     }
-    scaricaEasyfatt(fatturaEasyfatt(cli as Parameters<typeof fatturaEasyfatt>[0], out), `Fattura ${s.c.cliente} ${new Date().toLocaleDateString("it-IT").replace(/\//g, "-")}`);
+    scaricaEasyfatt(fatturaEasyfatt(cli as Parameters<typeof fatturaEasyfatt>[0], out, new Date(), "I", s.datiCliente), `Fattura ${s.c.cliente} ${new Date().toLocaleDateString("it-IT").replace(/\//g, "-")}`);
     setStato(`File per Easy Fatt scaricato (${lista.length} ${lista.length === 1 ? "rapportino" : "rapportini"}): importalo in Easy Fatt e controlla la fattura prima di emetterla`);
     setSceltaEf(null);
   };
@@ -659,6 +659,11 @@ export default function ContiClienti() {
                   <div className="ef-righe-iva"><span>Materiale</span>{iva("ivaMateriali")}<span>Manodopera</span>{iva("ivaManodopera")}</div>
                   <span className="piccolo">I preventivi non approvati non vanno in fattura. Il numero della fattura lo dà Easy Fatt.</span>
                 </div>}
+                <div className="sc-opzioni">
+                  <b>Dati del cliente</b>
+                  <label><input type="checkbox" checked={s.datiCliente} onChange={(e) => cambia({ datiCliente: e.target.checked })} /> Cliente nuovo in Easy Fatt: metti nel file anche indirizzo ed e-mail</label>
+                  <span className="piccolo">{s.datiCliente ? "Attenzione: se il cliente c'è già, Easy Fatt può aggiornare la sua anagrafica con questi dati." : "Nel file vanno solo nome, codice fiscale e partita IVA: l'anagrafica del cliente in Easy Fatt non viene modificata."}</span>
+                </div>
               </div>
               <div className="finestra-piede">
                 <span className="piccolo">{scelti3.length} rapportini · imponibile {euro(scelti3.reduce((t, r) => t + r.importo, 0))}</span>
