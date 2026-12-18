@@ -3044,3 +3044,5 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .finestra-pagamento .finestra-corpo label.fp-data { display: flex !important; flex-direction: row !important; align-items: center; justify-content: flex-start; gap: 10px; text-align: left; }
 .finestra-pagamento .finestra-corpo label.fp-data input { width: auto; flex: 0 1 200px; min-width: 0; }
 .finestra-pagamento .finestra-corpo label.fp-data input[placeholder^="es. bonifico"] { flex: 1 1 auto; }
+/* Ricerca materiali: i materiali che l'utente usa spesso */
+.mio-spesso { color: #e0a100; margin-right: 4px; font-size: 0.95em; }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import DescrizioneMateriale from "./DescrizioneMateriale";
-import { materialiAggiornati, materialiSalvati, usiMateriali } from "../cacheElenchi";
+import { materialiAggiornati, materialiSalvati, usiMateriali, usiMiei } from "../cacheElenchi";
+import { usePreferenza } from "../preferenze";
 import { euro } from "./Griglia";
 import { Miniatura } from "./CampoImmagine";
 import { useIndietroChiude, useTelefono } from "../telefono";
@@ -21,6 +22,19 @@ type Materiale = Record<string, unknown> & { id: number };
 let inMemoria: Materiale[] | null = null;
 // Quante volte ogni materiale è stato usato nei rapportini: i più usati vanno in cima
 let usiInMemoria: Map<number, number> | null = null;
+// Materiali usati da questo utente nei suoi rapportini (ognuno impara dai suoi): per utente
+const mieiInMemoria = new Map<string, Map<number, number>>();
+// Scelte fatte nella ricerca: materiale → [quante volte, ultima volta (ms)]. Salvate per utente (script 0054), max 600
+type Scelte = Record<string, [number, number]>;
+const MAX_SCELTE = 600;
+// Quanto un materiale è "tuo": scelte nella ricerca (contano di più, le recenti ancora di più) + uso nei tuoi rapportini
+function quantoMio(id: number, scelte: Scelte, miei: Map<number, number> | null) {
+  const s = scelte[String(id)];
+  const recente = s && Date.now() - s[1] < 120 * 86400000 ? 2 : 1;
+  return (s ? s[0] * 3 * recente : 0) + (miei?.get(id) ?? 0);
+}
+// Fasce: 0 = mai usato; 1-4 = sempre più usato (dentro la stessa fascia resta l'ordine naturale delle misure)
+const fasciaMia = (q: number) => (q <= 0 ? 0 : Math.min(4, 1 + Math.floor(Math.log2(q))));
 // Categoria di ogni materiale: quella salvata o, se manca, quella proposta dalla descrizione
 const categorieCalcolate = new Map<string, string>();
 const categoriaDi = (m: Materiale) => {
@@ -89,6 +103,11 @@ export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, onVoce
   const [categoria, setCategoria] = useState("");
   const [marca, setMarca] = useState("");
   const [usi, setUsi] = useState<Map<number, number> | null>(usiInMemoria);
+  const { profilo: io } = useAuth();
+  const [miei, setMiei] = useState<Map<number, number> | null>(io?.id ? mieiInMemoria.get(io.id) ?? null : null);
+  const [scelte, setScelte] = usePreferenza<Scelte>("materiali_scelti", {});
+  // Stellina accanto ai materiali che usi spesso
+  const spesso = (m: Materiale) => fasciaMia(quantoMio(m.id, scelte, miei)) >= 2;
   const filtriAttivi = Object.values(filtri).some((v) => v.trim()) || soloConFoto || soloDisponibili || !!categoria || !!marca;
   const [quanti, setQuanti] = useState(150);
   const [evidenziato, setEvidenziato] = useState(0);
@@ -131,8 +150,15 @@ export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, onVoce
       usiInMemoria = conta;
       if (attivo) setUsi(conta);
     }).catch(() => {});
+    // I tuoi più usati (rapportini tuoi): se non riesce si usano solo le scelte fatte nella ricerca
+    if (io?.id) usiMiei(io.id).then(async ({ subito, aggiorna }) => {
+      if (subito && attivo && !mieiInMemoria.has(io.id)) { mieiInMemoria.set(io.id, subito); setMiei(subito); }
+      const conta = await aggiorna();
+      mieiInMemoria.set(io.id, conta);
+      if (attivo) setMiei(conta);
+    }).catch(() => {});
     return () => { attivo = false; };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Marche presenti nella categoria scelta, dalle più numerose
   const marche = useMemo(() => {
@@ -152,6 +178,9 @@ export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, onVoce
     const chiavi = new Map<Materiale, string>();
     const chiave = (m: Materiale) => { let k = chiavi.get(m); if (k === undefined) { k = chiaveOrdineMateriale(m.descrizione); chiavi.set(m, k); } return k; };
     const alfabetico = (a: Materiale, b: Materiale) => { const x = chiave(a), y = chiave(b); return x < y ? -1 : x > y ? 1 : (usi?.get(b.id) ?? 0) - (usi?.get(a.id) ?? 0); };
+    // Prima quello che usi di più tu (fasce, così le misure dello stesso articolo restano in ordine)
+    const fasce = new Map<number, number>();
+    const fascia = (m: Materiale) => { let f = fasce.get(m.id); if (f === undefined) { f = fasciaMia(quantoMio(m.id, scelte, miei)); fasce.set(m.id, f); } return f; };
     const paroleColonna = (Object.keys(campiFiltro) as (keyof typeof campiFiltro)[])
       .map((k) => [k, pulisciRicerca(filtri[k]).split(/\s+/).filter(Boolean)] as const)
       .filter(([, p]) => p.length);
@@ -182,7 +211,7 @@ export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, onVoce
     }
     // Senza testo generale: ordine alfabetico, ma chi INIZIA con il filtro della descrizione va in cima
     const primo = parole[0] ?? pulisciRicerca(filtri.descrizione).split(/\s+/)[0] ?? "";
-    if (!primo) return { filtrati: trovati.sort(alfabetico), correzioni };
+    if (!primo) return { filtrati: trovati.sort((a, b) => fascia(b) - fascia(a) || alfabetico(a, b)), correzioni };
     // Prima gli articoli che hanno TUTTE le parole così come sono state scritte, poi dentro parole più lunghe,
     // poi al singolare/plurale, per ultimi quelli trovati con sinonimi o correzioni.
     // A parità: prima chi inizia con il testo (descrizione o codice), poi chi ha una parola che inizia così.
@@ -194,10 +223,11 @@ export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, onVoce
       const inizio = d.startsWith(r) || String(m.codice_interno ?? "").toLowerCase().startsWith(primo) ? 0
         : d.split(/[\s.,'()/-]+/).some((w) => w.startsWith(r)) ? 1 : 2;
       // a parità di corrispondenza, prima la marca cercata ("fu tee" → prima FUSIO)
-      return livelloCorrispondenza(testoDi(m), paroleNorm) * 6 + (cercaLaMarca(m.descrizione, parole) ? 0 : 3) + inizio;
+      // Ordine: quanto corrisponde alla ricerca, la marca cercata, quanto lo usi tu, poi chi inizia con il testo
+      return livelloCorrispondenza(testoDi(m), paroleNorm) * 60 + (cercaLaMarca(m.descrizione, parole) ? 0 : 30) + (4 - fascia(m)) * 5 + inizio;
     };
     return { filtrati: trovati.sort((a, b) => punteggio(a) - punteggio(b) || alfabetico(a, b)), correzioni };
-  }, [materiali, testo, filtri, soloConFoto, soloDisponibili, categoria, marca, usi, sinonimi, parolePresenti]);
+  }, [materiali, testo, filtri, soloConFoto, soloDisponibili, categoria, marca, usi, sinonimi, parolePresenti, scelte, miei]);
 
   useEffect(() => { setProposte(null); setErroreAssistente(""); }, [testo]);
   useEffect(() => {
@@ -211,6 +241,12 @@ export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, onVoce
   const [quantita, setQuantita] = useState("1");
   const aggiungi = (m: Materiale, q?: number) => {
     onScegli(m, q);
+    // Si impara cosa sceglie ogni utente: la prossima volta lo trova più in alto
+    setScelte((x) => {
+      const n: Scelte = { ...x, [String(m.id)]: [(x[String(m.id)]?.[0] ?? 0) + 1, Date.now()] };
+      const voci = Object.entries(n);
+      return voci.length > MAX_SCELTE ? Object.fromEntries(voci.sort((a, b) => b[1][1] - a[1][1]).slice(0, MAX_SCELTE)) : n;
+    });
     setAggiunti((a) => [...a, `${q !== undefined ? `${q.toLocaleString("it-IT")} × ` : ""}${String(m.descrizione ?? "")}`]);
   };
   const scegli = (m: Materiale) => {
@@ -327,7 +363,7 @@ export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, onVoce
                   <button type="button" key={m.id} onClick={() => scegli(m)}>
                     <span className="riga-telefono-foto">{typeof m.foto === "string" && m.foto ? <Miniatura percorso={m.foto} archivio="materiali" /> : null}</span>
                     <span className="riga-telefono-testi">
-                      <b><DescrizioneMateriale testo={m.descrizione} /></b>
+                      <b>{spesso(m) && <span className="mio-spesso" title="Lo usi spesso">★</span>}<DescrizioneMateriale testo={m.descrizione} /></b>
                       <span className="riga-telefono-dettaglio">Cod. {String(m.codice_interno ?? "")}</span>
                       <span className="riga-telefono-dettaglio"><span className="pallino-categoria" style={{ background: coloreCategoria(categoriaDi(m)) }} />{categoriaDi(m)}</span>
                       <span className="riga-telefono-alta">
@@ -362,7 +398,7 @@ export default function CercaMateriale({ onChiudi, onScegli, onRigaVuota, onVoce
                     title="Clicca per aggiungere">
                     <td className="cella-miniatura">{typeof m.foto === "string" && m.foto ? <Miniatura percorso={m.foto} archivio="materiali" /> : null}</td>
                     <td>{String(m.codice_interno ?? "")}</td>
-                    <td><DescrizioneMateriale testo={m.descrizione} /></td>
+                    <td>{spesso(m) && <span className="mio-spesso" title="Lo usi spesso">★</span>}<DescrizioneMateriale testo={m.descrizione} /></td>
                     <td>{[m.fornitore1, m.fornitore2].map((x) => String(x ?? "").trim()).filter((x) => x.replace(/[/\s]/g, "")).join(" / ")}</td>
                     <td>{String(m.unita_misura ?? "")}</td>
                     <td className="destra">{euro(m.prezzo_ricaricato)}</td>

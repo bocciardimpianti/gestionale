@@ -131,6 +131,36 @@ export async function materialiAggiornati(): Promise<Materiale[]> {
 }
 
 /** Quante volte ogni materiale è stato usato nei rapportini (ricalcolato al massimo ogni 6 ore) */
+// Materiali usati nei rapportini di QUESTO utente (quelli del suo tecnico o creati da lui): ogni tecnico ha i suoi
+// "più usati", che nella ricerca dei materiali vanno in cima. Si ricalcola ogni 6 ore.
+export async function usiMiei(utenteId: string): Promise<{ subito: Map<number, number> | null; aggiorna: () => Promise<Map<number, number>> }> {
+  const chiave = `usi-miei:${utenteId}`;
+  const s = await leggi<[number, number][]>(chiave);
+  const subito = s ? new Map(s.dati) : null;
+  const aggiorna = async () => {
+    if (s && Date.now() - s.quando < SEI_ORE) return subito!;
+    const { data: t } = await supabase.rpc("mio_tecnico");
+    const tecnico = (Array.isArray(t) ? t[0] : t) as { id?: number } | null;
+    const filtro = tecnico?.id ? `tecnico_id.eq.${tecnico.id},creato_da.eq.${utenteId}` : `creato_da.eq.${utenteId}`;
+    const ids: number[] = [];
+    for (let da = 0; ; da += 1000) {
+      const { data, error } = await supabase.from("rapporti").select("id").or(filtro).is("eliminato_il", null).order("id").range(da, da + 999);
+      if (error) throw error;
+      ids.push(...(data ?? []).map((r) => Number(r.id)));
+      if (!data || data.length < 1000) break;
+    }
+    const conta = new Map<number, number>();
+    for (let i = 0; i < ids.length; i += 300) {
+      const { data, error } = await supabase.from("righe_rapporto").select("materiale_id").in("rapporto_id", ids.slice(i, i + 300)).not("materiale_id", "is", null);
+      if (error) throw error;
+      for (const r of data ?? []) conta.set(Number(r.materiale_id), (conta.get(Number(r.materiale_id)) ?? 0) + 1);
+    }
+    await scrivi(chiave, [...conta.entries()]);
+    return conta;
+  };
+  return { subito, aggiorna };
+}
+
 export async function usiMateriali(): Promise<{ subito: Map<number, number> | null; aggiorna: () => Promise<Map<number, number>> }> {
   const s = await leggi<[number, number][]>("usi");
   const subito = s ? new Map(s.dati) : null;
