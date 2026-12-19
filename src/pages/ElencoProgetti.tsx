@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, FileStack, FolderOpen, Pencil, RefreshCw, Search } from "lucide-react";
+import { Check, FileStack, FolderOpen, Pencil, RefreshCw, Search, ShoppingCart } from "lucide-react";
 import { leggiTutto, supabase } from "../supabase";
 import { useAuth } from "../auth";
 import { apriProgetto, eRecente, EVENTO_PROGETTI, EVENTO_VISTI, iconaCategoria, PREVENTIVI_FORNITORI, segnaVisti, senzaDoppioni, smistaProgetti, type ProgettoFile } from "../progettiClienti";
@@ -7,6 +7,7 @@ import { NOMI_CATEGORIE } from "../components/ProgettiCliente";
 import Autocompleta from "../components/Autocompleta";
 import MailProgetto from "../components/MailProgetto";
 import BannerNotifiche from "../components/BannerNotifiche";
+import OrdinaMateriale from "../components/OrdinaMateriale";
 
 // Sezioni del menu (DOCUMENTI):
 //  - "Preventivi fornitori": i preventivi e le offerte mandati per mail dai fornitori, raggruppati per fornitore;
@@ -39,6 +40,7 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
   const [inCorso, setInCorso] = useState(false);
   // File in modifica: cartella, "Non è suo" e "Scarta" compaiono solo dopo "Modifica" (per non toccarli per sbaglio)
   const [inModifica, setInModifica] = useState<number | null>(null);
+  const [ordina, setOrdina] = useState<Riga | null>(null); // preventivo da cui ordinare il materiale
   // Preventivi fornitori: cartella del fornitore aperta ("" = tutte) e file già visti da me (script 0078)
   const [cartella, setCartella] = useState("");
   const [visti, setVisti] = useState<Set<number> | null>(null);
@@ -175,6 +177,8 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
               {/* Riga 2: i pulsanti */}
               <div className="ep-riga2">
                 <MailProgetto mail={x.mail} />
+                {preventivi && /\.pdf$/i.test(x.nome_file) && <button type="button" className="btn verde piccolo-btn ep-ordina" title="Scegli i materiali di questo preventivo e prepara l'ordine da mandare al fornitore"
+                  onClick={() => { if (nuovo(x)) segnaVisti([x.id]); setOrdina(x); }}><ShoppingCart size={14} /> Ordina materiale</button>}
                 {puoModificare && <>
                   {!assegnato(x) && <span className="ep-assegna"><Autocompleta id={`ep-${x.id}`} valore={scelte[x.id] ?? ""} opzioni={clienti.map((c) => c.nome)} placeholder="Scegli il cliente…"
                     onCambia={(t) => setScelte((s) => ({ ...s, [x.id]: t }))} />
@@ -195,6 +199,7 @@ export default function ElencoProgetti({ preventivi }: { preventivi: boolean }) 
           ))}
         </div>
       ))}
+      {ordina && <OrdinaMateriale file={ordina} fornitore={fornitoreDi(ordina)} cliente={ordina.cliente?.nome ?? null} onChiudi={() => setOrdina(null)} />}
     </div>
   );
 }

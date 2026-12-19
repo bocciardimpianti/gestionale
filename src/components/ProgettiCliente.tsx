@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Pencil, Upload } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Pencil, Upload, ShoppingCart } from "lucide-react";
 import { registra, supabase } from "../supabase";
 import { apriProgetto, ALTRO, PREVENTIVI_FORNITORI, CATEGORIE_PROGETTO, categoriaDi, EVENTO_PROGETTI, FOTO, iconaCategoria, senzaDoppioni, type ProgettoFile } from "../progettiClienti";
 import { scritteDaPdf } from "../ddtPdf";
 import MailProgetto from "./MailProgetto";
+import OrdinaMateriale from "./OrdinaMateriale";
 
 // Scheda del cliente → "Progetti e schede": i suoi file divisi in cartelle per argomento (Bagni, Caldaia, Clima…).
 // Ogni file si apre, si sposta in un'altra cartella o si toglie dal cliente (torna "da smistare").
@@ -17,6 +18,7 @@ export default function ProgettiCliente({ clienteId, modificabile, soloPreventiv
   const [errore, setErrore] = useState("");
   const [chiuse, setChiuse] = useState<Set<string>>(new Set());
   const [inModifica, setInModifica] = useState<number | null>(null);
+  const [ordina, setOrdina] = useState<ProgettoFile | null>(null);
   const [stato, setStato] = useState("");
   const scegli = useRef<HTMLInputElement>(null);
 
@@ -83,6 +85,8 @@ export default function ProgettiCliente({ clienteId, modificabile, soloPreventiv
                 <button type="button" className="link pc-nome" title="Apri il file" onClick={() => apriProgetto(x)}>{x.nome_file}</button>
                 <span className="piccolo">{new Date(x.creato_il).toLocaleDateString("it-IT")}{x.dimensione ? ` · ${dimensione(x.dimensione)}` : ""}{x.cartella ? ` · Drive: ${x.cartella}` : ""}</span>
                 <MailProgetto mail={x.mail} />
+                {x.categoria === PREVENTIVI_FORNITORI.nome && /\.pdf$/i.test(x.nome_file) && <button type="button" className="btn verde piccolo-btn ep-ordina"
+                  title="Scegli i materiali di questo preventivo e prepara l'ordine da mandare al fornitore" onClick={() => setOrdina(x)}><ShoppingCart size={14} /> Ordina materiale</button>}
                 {modificabile && <>
                   {inModifica === x.id && <>
                     <select value={x.categoria ?? ALTRO.nome} title="Sposta in un'altra cartella" onChange={(e) => { setInModifica(null); cambia(x, { categoria: e.target.value }); }}>
@@ -98,6 +102,7 @@ export default function ProgettiCliente({ clienteId, modificabile, soloPreventiv
           </div>
         );
       })}
+      {ordina && <OrdinaMateriale file={ordina} onChiudi={() => setOrdina(null)} />}
     </div>
   );
 }

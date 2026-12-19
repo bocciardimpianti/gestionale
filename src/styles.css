@@ -3081,3 +3081,32 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .finestra-pagamento .finestra-corpo label.fp-data input[placeholder^="es. bonifico"] { flex: 1 1 auto; }
 /* Ricerca materiali: i materiali che l'utente usa spesso */
 .mio-spesso { color: #e0a100; margin-right: 4px; font-size: 0.95em; }
+
+/* Ordina materiale da un preventivo fornitore */
+.finestra-ordina { width: min(720px, 100%); }
+.finestra-ordina .finestra-titolo { display: flex; align-items: center; gap: 8px; }
+.finestra-ordina .finestra-titolo .chiudi { margin-left: auto; }
+.finestra-ordina .finestra-corpo { display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.om-file { margin: 0; word-break: break-word; }
+.avviso-om { margin: 0; padding: 8px 10px; border-radius: 8px; background: #fff4d6; color: #7a5600; font-size: 13.5px; }
+.finestra-ordina label.om-tutti { display: flex; flex-direction: row; align-items: center; gap: 8px; font-weight: 600; }
+.om-tutti input, .om-riga > input[type=checkbox] { width: 22px; height: 22px; margin: 0; flex: none; }
+.om-righe { display: flex; flex-direction: column; gap: 5px; }
+.om-riga { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 1px solid var(--bordo, #ccd); border-radius: 9px; background: #fff; }
+.om-riga.scelta { border-color: #0f7a85; background: #eef8f8; }
+.om-testo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 13.5px; cursor: pointer; }
+.om-testo b { font-size: 12.5px; color: #0f5f68; }
+.om-a-mano { cursor: default; gap: 4px; }
+.om-a-mano input, .om-um { min-height: 34px; font-size: 15px; }
+.om-quantita { flex: none; display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--tenue, #667); }
+.om-quantita > input:first-child { width: 64px; min-height: 36px; text-align: center; font-weight: 700; font-size: 16px; }
+.om-um { width: 48px; }
+.om-togli { flex: none; border: 0; background: none; color: var(--errore, #c33); width: 30px; height: 30px; display: grid; place-items: center; cursor: pointer; }
+.om-aggiungi { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+.finestra-ordina label.om-campo { display: flex; flex-direction: column; align-items: stretch; gap: 3px; font-size: 12.5px; font-weight: 600; color: var(--tenue, #556); text-align: left; }
+.om-campo input { min-height: 38px; font-size: 16px; }
+.om-messaggio textarea { width: 100%; font: inherit; font-size: 14.5px; line-height: 1.45; padding: 8px 10px; resize: vertical; min-height: 220px; }
+.om-piede { flex-wrap: wrap; gap: 6px; }
+.om-piede .btn { display: inline-flex; align-items: center; gap: 6px; }
+.ep-ordina { display: inline-flex; align-items: center; gap: 5px; background: #1e7d45 !important; border-color: #1e7d45 !important; color: #fff !important; }
+.om-piede .om-whatsapp { background: #1fa855; border-color: #1fa855; color: #fff; }
