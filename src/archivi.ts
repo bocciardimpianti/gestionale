@@ -17,7 +17,7 @@ import { CATEGORIE, DA_CONTROLLARE, categoriaDa } from "./categorie";
 export interface Campo {
   chiave: string;
   etichetta: string;
-  tipo?: "testo" | "area" | "scelta" | "telefono" | "titolo" | "data" | "riferimento" | "ora" | "numero" | "euro" | "booleano" | "foto" | "firma" | "email" | "pdf" | "video";
+  tipo?: "testo" | "area" | "scelta" | "telefono" | "titolo" | "data" | "riferimento" | "ora" | "numero" | "euro" | "booleano" | "foto" | "firma" | "email" | "pdf" | "video" | "moduli_fv";
   // Sul telefono il campo va in cima alla scheda (es. il cliente nel rapportino)
   primoSuTelefono?: boolean;
   // Solo per titolari e amministrazione (admin o mansione Titolare / Amministrativo), es. il guadagno sul preventivo
@@ -575,7 +575,7 @@ export const ARCHIVI: Record<string, Archivio> = {
     sezione: "impianti",
     titolo: "Impianti",
     titoloNuovo: "Nuovo impianto",
-    linguette: ["Materiali", "Storico", "Log Cloud"],
+    linguette: ["Materiali", "Foto", "Storico", "Log Cloud"],
     tabella: "impianti",
     // Il cliente sempre in cima: nel titolo della scheda e come primo campo
     titoloScheda: (v) => [v.cliente || "Impianto senza cliente",
@@ -652,7 +652,7 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "componenti", etichetta: "Componenti installati", tipo: "area", larghezza: 4, mostraSe: (d) => ["Allarmi", "Automatismi", "TVCC"].includes(String(d.categoria)) },
       // Fotovoltaico (script 0076)
       { chiave: "_titolo_fv", etichetta: "Impianto fotovoltaico", tipo: "titolo", mostraSe: (d) => d.categoria === "Fotovoltaico" },
-      { chiave: "fv_pannelli", etichetta: "Pannelli (codice e modello)", tipo: "area", larghezza: 4, mostraSe: (d) => d.categoria === "Fotovoltaico" },
+      { chiave: "fv_pannelli", etichetta: "Pannelli (modello)", tipo: "area", larghezza: 4, mostraSe: (d) => d.categoria === "Fotovoltaico" },
       { chiave: "fv_numero_pannelli", etichetta: "Numero pannelli", tipo: "numero", larghezza: 1, mostraSe: (d) => d.categoria === "Fotovoltaico" },
       { chiave: "fv_potenza_kwp", etichetta: "Potenza (kWp)", tipo: "numero", larghezza: 1, mostraSe: (d) => d.categoria === "Fotovoltaico" },
       { chiave: "fv_numero_batterie", etichetta: "Numero batterie", tipo: "numero", larghezza: 1, mostraSe: (d) => d.categoria === "Fotovoltaico", finisciRiga: true },
@@ -660,6 +660,8 @@ export const ARCHIVI: Record<string, Archivio> = {
       { chiave: "fv_batterie", etichetta: "Batterie (modello)", tipo: "area", larghezza: 2, mostraSe: (d) => d.categoria === "Fotovoltaico" },
       { chiave: "fv_ottimizzatori", etichetta: "Ottimizzatori", tipo: "area", larghezza: 2, mostraSe: (d) => d.categoria === "Fotovoltaico" },
       { chiave: "fv_matricole", etichetta: "Numeri di serie (pannelli, inverter, batterie)", tipo: "area", larghezza: 2, mostraSe: (d) => d.categoria === "Fotovoltaico" },
+      // Pannello 1, 2, 3… con il numero di serie del pannello e del suo ottimizzatore (script 0091)
+      { chiave: "fv_moduli", etichetta: "Pannelli e ottimizzatori", tipo: "moduli_fv", larghezza: 4, mostraSe: (d) => d.categoria === "Fotovoltaico" },
     ],
   },
   rapporti: {

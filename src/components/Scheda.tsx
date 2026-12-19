@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect, useLayoutEffect, useState, type FormEvent } from "react";
+import { useCallback, useRef, useEffect, useLayoutEffect, useState, type FormEvent, type TextareaHTMLAttributes } from "react";
 import { Camera, Image as ImageIcon, MapPin, PackagePlus, Truck, MessageCircle, Sparkles, ArrowDown, ArrowUp, Barcode, Mail, PencilLine, CircleMinus, CirclePlus, CreditCard, Maximize2, Minimize2, Minus, Phone, X, Split, FileClock, Receipt } from "lucide-react";
 import { euro } from "./Griglia";
 import { dataIso, dataIt, leggiTutto, registra, supabase, vuoto } from "../supabase";
@@ -19,6 +19,8 @@ import { useFotoMateriali } from "../fotoMateriali";
 import { dirittoPerCliente } from "../distanze";
 import CercaMateriale from "./CercaMateriale";
 import LettoreCodice from "./LettoreCodice";
+import ModuliFotovoltaico, { pannelliDaSeriali, type Modulo } from "./ModuliFotovoltaico";
+import FotoImpianto from "./FotoImpianto";
 import MicDettatura from "./MicDettatura";
 import MaterialiConsigliati from "./MaterialiConsigliati";
 import { useIndietroChiude, useTelefono } from "../telefono";
@@ -499,6 +501,13 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       if ((c.tipo === "foto" || c.tipo === "firma" || c.tipo === "pdf" || c.tipo === "video") && v instanceof Blob) continue;
       // Video mai messi: non si scrivono, così il rapportino si salva anche senza lo script 0085
       if (c.tipo === "video" && vuoto(v) && vuoto(valori[c.chiave])) continue;
+      // Pannelli e ottimizzatori: si scrivono solo se cambiati (così si salva anche senza lo script 0091)
+      if (c.tipo === "moduli_fv") {
+        const pieni = Array.isArray(v) ? (v as Modulo[]).filter((m) => m.pannello.trim() || m.ottimizzatore.trim()).map((m) => ({ pannello: m.pannello.trim(), ottimizzatore: m.ottimizzatore.trim() })) : [];
+        const prima = Array.isArray(valori[c.chiave]) ? valori[c.chiave] : [];
+        if (JSON.stringify(pieni) !== JSON.stringify(prima)) record[c.chiave] = pieni.length ? pieni : null;
+        continue;
+      }
       record[c.chiave] =
         c.tipo === "booleano" ? !!v
         : c.tipo === "numero" || c.tipo === "euro" ? (vuoto(v) ? null : Number(v))
@@ -737,6 +746,14 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
             : <span className="piccolo">Nessun PDF (il DDT non è stato caricato da PDF)</span>}
         </div>
       );
+    if (c.tipo === "moduli_fv")
+      return (
+        <div key={c.chiave} style={{ gridColumn: "1 / -1" }}>
+          <ModuliFotovoltaico valore={Array.isArray(dati[c.chiave]) ? dati[c.chiave] as Modulo[] : null}
+            proposti={pannelliDaSeriali(dati.fv_matricole, dati.fv_pannelli)} numero={Number(dati.fv_numero_pannelli ?? 0)}
+            modificabile={modificabile} onCambia={(v) => cambia(c.chiave, v)} />
+        </div>
+      );
     if (c.tipo === "video")
       return (
         <div key={c.chiave} style={{ gridColumn: `${aCapo ? "1 / " : ""}span ${(c.larghezza ?? 2) * 2}` }}>
@@ -760,7 +777,8 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       onChange: (e: { target: { value: string } }) => cambia(c.chiave, e.target.value),
     };
     let controllo;
-    if (c.tipo === "area") controllo = <textarea rows={2} {...props} />;
+    // Le caselle di testo lungo si allungano da sole: si legge tutto senza scorrere
+    if (c.tipo === "area") controllo = <AreaAuto {...props} />;
     else if (c.tipo === "data") controllo = <input type="date" {...props} value={dataIso(valore) ?? ""} />;
     else if (c.tipo === "ora") controllo = <input type="time" {...props} value={valore.slice(0, 5)} />;
     else if (c.tipo === "numero" || c.tipo === "euro")
@@ -847,7 +865,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
     else controllo = <input {...props} />;
 
     return (
-      <div key={c.chiave} className={`cornice${c.finisciRiga ? " fine-riga" : ""}${c.riferimentoA === "tecnici" || c.chiave === "tecnico_vecchio" ? " campo-tecnico" : ""}${modificabile && c.evidenzia?.(dati) ? ` ${c.evidenzia(dati)}` : ""}`} data-chiave={c.chiave} data-larghezza={c.larghezza ?? 2}
+      <div key={c.chiave} className={`cornice${c.tipo === "area" ? " con-area" : ""}${c.finisciRiga ? " fine-riga" : ""}${c.riferimentoA === "tecnici" || c.chiave === "tecnico_vecchio" ? " campo-tecnico" : ""}${modificabile && c.evidenzia?.(dati) ? ` ${c.evidenzia(dati)}` : ""}`} data-chiave={c.chiave} data-larghezza={c.larghezza ?? 2}
         style={{ gridColumn: c.larghezza === 4 ? "1 / -1" : `${aCapo ? "1 / " : ""}span ${(c.larghezza ?? 2) * 2}` }}>
         <label htmlFor={props.id}>{c.etichetta}</label>
         {controllo}
@@ -1271,6 +1289,8 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                       </div>
                     ))}
                   </>
+                ) : linguetta === "Foto" && cfg.sezione === "impianti" ? (
+                  <FotoImpianto impiantoId={valori.id as number | undefined} />
                 ) : linguetta === "Preventivi da fornitori" ? (
                   <ProgettiCliente clienteId={valori.id as number | undefined} modificabile={modificabile} soloPreventivi />
                 ) : linguetta === "Progetti e schede" ? (
@@ -1677,4 +1697,25 @@ function AggiungiRiga({ onAggiungi }: { onAggiungi: (descrizione: string, quanti
       <button type="button" className="btn blu" disabled={!testo.trim() || invio} onClick={aggiungi}>Aggiungi</button>
     </div>
   );
+}
+
+// Casella di testo lungo che si allunga col contenuto (anche quando cambia la larghezza della scheda)
+function AreaAuto(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const rif = useRef<HTMLTextAreaElement>(null);
+  const adatta = () => {
+    const t = rif.current;
+    if (!t || !t.offsetParent) return;
+    t.style.height = "auto";
+    t.style.height = `${t.scrollHeight + 2}px`;
+  };
+  useLayoutEffect(adatta, [props.value]);
+  useEffect(() => {
+    const t = rif.current;
+    if (!t || typeof ResizeObserver === "undefined") return;
+    let larghezza = t.clientWidth;
+    const ro = new ResizeObserver(() => { if (t.clientWidth !== larghezza) { larghezza = t.clientWidth; adatta(); } });
+    ro.observe(t);
+    return () => ro.disconnect();
+  }, []);
+  return <textarea ref={rif} rows={2} {...props} />;
 }

@@ -3110,3 +3110,46 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .om-piede .btn { display: inline-flex; align-items: center; gap: 6px; }
 .ep-ordina { display: inline-flex; align-items: center; gap: 5px; background: #1e7d45 !important; border-color: #1e7d45 !important; color: #fff !important; }
 .om-piede .om-whatsapp { background: #1fa855; border-color: #1fa855; color: #fff; }
+
+/* Caselle di testo lungo della scheda: si allungano col contenuto, niente barra di scorrimento */
+.cornice.con-area { height: auto; min-height: 45px; }
+.cornice.con-area textarea { flex: none; overflow: hidden; min-height: 2.8em; line-height: 1.35; padding-bottom: 4px; }
+
+/* Impianto fotovoltaico: pannelli uno per uno con l'ottimizzatore */
+.moduli-fv { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: #fff; border: 1px solid #a9adb3; }
+.mfv-testa { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.mfv-testa b { color: #2c5fd0; font-size: 13px; }
+.mfv-tabella { display: flex; flex-direction: column; gap: 3px; }
+.mfv-riga { display: grid; grid-template-columns: 92px minmax(0, 1fr) minmax(0, 1fr) 28px; gap: 6px; align-items: center; }
+.mfv-intestazione { font-size: 11.5px; font-weight: 600; color: var(--tenue, #667); }
+.mfv-numero { font-weight: 700; font-size: 13px; color: #0f5f68; white-space: nowrap; }
+.mfv-cella { display: flex; align-items: center; min-width: 0; border: 1px solid #c8ccd2; border-radius: 6px; background: #fff; }
+.mfv-cella:focus-within { border-color: #2c5fd0; }
+.mfv-cella input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 6px 8px; font: inherit; font-size: 14px; font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .02em; }
+.mfv-scansiona { flex: none; width: 32px; height: 32px; border: 0; background: none; color: #556; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.mfv-togli { width: 28px; height: 28px; border: 0; background: none; color: var(--errore, #c33); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.mfv-aggiungi { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; }
+@media (max-width: 640px) {
+  .mfv-riga { grid-template-columns: minmax(0, 1fr) 28px; }
+  .mfv-intestazione { display: none; }
+  .mfv-numero { grid-column: 1 / -1; margin-top: 6px; }
+  .mfv-riga .mfv-cella:nth-of-type(2) { grid-column: 1; }
+  .mfv-riga .mfv-cella:nth-of-type(3) { grid-column: 1; }
+  .mfv-togli { grid-column: 2; grid-row: 2; }
+}
+
+/* Linguetta Foto dell'impianto: foto dei rapportini */
+.foto-impianto { display: flex; flex-direction: column; gap: 12px; }
+.foto-impianto > p { margin: 0; }
+.fi-testa { font-weight: 600; font-size: 13.5px; margin-bottom: 5px; }
+.fi-griglia { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.fi-foto { margin: 0; display: flex; flex-direction: column; gap: 3px; }
+.fi-foto .miniatura { width: 100% !important; height: 140px !important; max-width: none !important; max-height: none !important; object-fit: cover; border-radius: 8px; background: #e7eeef; cursor: zoom-in; }
+.fi-foto figcaption { font-size: 11.5px; color: var(--tenue, #667); text-align: center; }
+.fi-velo { z-index: 80; }
+.fi-grande { max-width: min(96vw, 1100px); max-height: 94vh; display: flex; flex-direction: column; background: #111; border-radius: 10px; overflow: hidden; }
+.fi-grande-testa { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; color: #fff; font-size: 13.5px; }
+.fi-grande-testa span { flex: 1; min-width: 0; }
+.fi-grande-testa button { border: 0; background: none; color: #fff; width: 36px; height: 36px; display: grid; place-items: center; cursor: pointer; }
+.fi-grande img { max-width: 100%; max-height: calc(94vh - 48px); object-fit: contain; display: block; margin: 0 auto; }
+.fi-grande .piccolo { color: #ddd; padding: 40px; }
