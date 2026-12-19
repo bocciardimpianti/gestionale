@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Search, X } from "lucide-react";
+import { ArrowLeft, Pencil, Search, Star, X } from "lucide-react";
 import { dataIso, dataIt, supabase } from "../supabase";
 import { useIndietroChiude } from "../telefono";
 import { pulisciRicerca } from "../testo";
 import { Miniatura } from "./CampoImmagine";
 import { useFotoMateriali } from "../fotoMateriali";
 import { TestoConTecnici } from "./NomeTecnico";
+import { usePreferenza } from "../preferenze";
 
 // "Aggiungi da DDT" nel rapportino: si sceglie un DDT di acquisto (del giorno o tra tutti),
 // poi i suoi materiali da aggiungere con la quantità. I DDT presi dal tecnico del rapportino hanno il bordo rosso.
@@ -22,6 +23,14 @@ const testoQ = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", "
 const presa = (r: RigaDdt) => Number(r.quantita_presa ?? 0);
 const rimasta = (r: RigaDdt) => Math.max(0, Number(r.quantita ?? 1) - presa(r));
 const tuttaPresa = (r: RigaDdt) => presa(r) > 0 && rimasta(r) <= 0;
+// Fornitore preferito: "MEF" trova anche "MEF s.r.l." e "SPA" anche "S.P.A." (maiuscole, punti, spazi e simboli non contano)
+const semplice = (t: string) => t.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "");
+// Per la ricerca sul server basta la parola più lunga del nome (poi si filtra qui sopra)
+const parolaChiave = (t: string) => (t.match(/[\p{L}\p{N}]+/gu) ?? []).sort((a, b) => b.length - a.length)[0] ?? "";
+const delFornitore = (d: Ddt, nome: string) => !!nome && semplice(d.fornitore ?? "").includes(semplice(nome));
+const QUANTI_PREFERITI = 5;
+// Sul pulsante il nome senza forma societaria: "PALAGINI PIERO & FIGLI S.P.A." → "PALAGINI PIERO & FIGLI"
+const etichetta = (nome: string) => nome.replace(/[\s,]+(s\.?\s?r\.?\s?l\.?(s\.?)?|s\.?\s?p\.?\s?a\.?|s\.?\s?n\.?\s?c\.?|s\.?\s?a\.?\s?s\.?|s\.?\s?c\.?\s?a\.?\s?r\.?\s?l\.?)\s*$/i, "").trim() || nome;
 
 export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }: {
   tecnicoId: number | null;
@@ -38,6 +47,12 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
   const [righe, setRighe] = useState<RigaDdt[] | null>(null);
   const [scelte, setScelte] = useState<Record<number, string>>({}); // id riga → quantità (presente = spuntata)
   const [inCorso, setInCorso] = useState(false);
+  // 5 pulsanti con i fornitori preferiti di ciascun utente (salvati nelle sue preferenze)
+  const [pref, setPref] = usePreferenza<{ nomi: string[] }>("ddt_fornitori_preferiti", { nomi: [] });
+  const preferiti = Array.from({ length: QUANTI_PREFERITI }, (_, j) => String(pref.nomi?.[j] ?? "").trim());
+  const [fornitore, setFornitore] = useState(""); // preferito scelto ("" = tutti)
+  const [modificaPref, setModificaPref] = useState(false);
+  const [nomiFornitori, setNomiFornitori] = useState<string[]>([]);
   useIndietroChiude(true, onChiudi);
   const fotoDi = useFotoMateriali((righe ?? []).map((r) => r.materiale_id));
   // Indietro dal DDT aperto torna all'elenco dei DDT
@@ -47,18 +62,34 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
     let attivo = true;
     setDdt(null); setErrore("");
     const t = setTimeout(async () => {
+      // Con un fornitore preferito scelto e nessun testo, si cerca per il suo nome
+      const testo = pulisciRicerca(cerca) || (fornitore ? parolaChiave(fornitore) : "");
       const { data: d, error } = await supabase.rpc("ddt_per_rapportino", vista === "giorno"
         ? { p_dal: giorno, p_al: giorno, p_cerca: null, p_limite: 200 }
-        : { p_dal: null, p_al: null, p_cerca: pulisciRicerca(cerca) || null, p_limite: 200 });
+        : { p_dal: null, p_al: null, p_cerca: testo || null, p_limite: fornitore ? 500 : 200 });
       if (!attivo) return;
       if (error) return setErrore(/ddt_per_rapportino/.test(error.message)
         ? "Esegui su Supabase lo script 0028_ddt_per_rapportino.sql" : error.message);
-      const elenco = (d ?? []) as Ddt[];
+      const elenco = ((d ?? []) as Ddt[]).filter((x) => !fornitore || delFornitore(x, fornitore));
       // Nel giorno: prima i DDT presi dal tecnico del rapportino
       setDdt(vista === "giorno" && tecnicoId ? [...elenco].sort((a, b) => Number(b.tecnico_id === tecnicoId) - Number(a.tecnico_id === tecnicoId)) : elenco);
     }, vista === "tutti" ? 300 : 0);
     return () => { attivo = false; clearTimeout(t); };
-  }, [vista, giorno, cerca, tecnicoId]);
+  }, [vista, giorno, cerca, tecnicoId, fornitore]);
+
+  // Nomi dei fornitori da proporre quando si scelgono i preferiti
+  useEffect(() => {
+    if (!modificaPref || nomiFornitori.length) return;
+    supabase.from("fornitori").select("nome").order("nome").limit(3000).then(({ data }) => {
+      const nomi = new Set<string>(((data ?? []) as { nome: string | null }[]).map((f) => String(f.nome ?? "").trim()).filter(Boolean));
+      for (const x of ddt ?? []) if (x.fornitore) nomi.add(x.fornitore);
+      setNomiFornitori([...nomi].sort((a, b) => a.localeCompare(b, "it")));
+    });
+  }, [modificaPref, nomiFornitori.length, ddt]);
+  const cambiaPreferito = (j: number, nome: string) => {
+    if (fornitore && preferiti[j] === fornitore) setFornitore("");
+    setPref((p) => ({ ...p, nomi: Array.from({ length: QUANTI_PREFERITI }, (_, k) => (k === j ? nome : String(p.nomi?.[k] ?? ""))) }));
+  };
 
   const apri = async (d: Ddt) => {
     setAperto(d); setRighe(null); setScelte({});
@@ -95,6 +126,29 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
                 <button type="button" className={vista === "giorno" ? "attiva" : ""} onClick={() => setVista("giorno")}>DDT del giorno</button>
                 <button type="button" className={vista === "tutti" ? "attiva" : ""} onClick={() => setVista("tutti")}>Tutti i DDT</button>
               </div>
+              <div className="preferiti-ddt">
+                {preferiti.map((nome, j) => nome ? (
+                  <button type="button" key={j} className={fornitore === nome ? "attivo" : ""} title={fornitore === nome ? "Tocca di nuovo per vedere tutti i fornitori" : `Solo i DDT di ${nome}`}
+                    onClick={() => setFornitore(fornitore === nome ? "" : nome)}><Star size={13} /><span className="nome">{etichetta(nome)}</span></button>
+                ) : (
+                  <button type="button" key={j} className="vuoto" title="Scegli un fornitore preferito" onClick={() => setModificaPref(true)}>+ Fornitore</button>
+                ))}
+                <button type="button" className={`modifica${modificaPref ? " attivo" : ""}`} aria-label="Scegli i fornitori preferiti" title="Scegli i fornitori preferiti"
+                  onClick={() => setModificaPref((m) => !m)}><Pencil size={15} /></button>
+              </div>
+              {modificaPref && (
+                <div className="modifica-preferiti-ddt">
+                  <p className="piccolo">I tuoi 5 fornitori preferiti: scrivi le prime lettere e scegli dall'elenco. Valgono solo per te.</p>
+                  {preferiti.map((nome, j) => (
+                    <label key={j}><span>{j + 1}</span>
+                      <input list="elenco-fornitori-ddt" value={String(pref.nomi?.[j] ?? "")} placeholder="Nessuno" onChange={(e) => cambiaPreferito(j, e.target.value)} />
+                      {!!nome && <button type="button" className="togli" aria-label="Togli" onClick={() => cambiaPreferito(j, "")}><X size={15} /></button>}
+                    </label>
+                  ))}
+                  <datalist id="elenco-fornitori-ddt">{nomiFornitori.map((n) => <option key={n} value={n} />)}</datalist>
+                  <button type="button" className="btn blu" onClick={() => setModificaPref(false)}>Fatto</button>
+                </div>
+              )}
               {vista === "giorno" ? (
                 <label className="giorno-ddt">Giorno <input type="date" value={giorno} onChange={(e) => e.target.value && setGiorno(e.target.value)} /></label>
               ) : (
@@ -103,7 +157,7 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
               {tecnicoId ? <p className="piccolo legenda-ddt"><span className="campione-mio" /> DDT presi dal tecnico del rapportino</p> : null}
               {errore && <p className="errore">{errore}</p>}
               {!ddt && !errore && <p className="piccolo">Caricamento…</p>}
-              {ddt && !ddt.length && <p className="vuoto-linguetta">{vista === "giorno" ? `Nessun DDT del ${dataIt(giorno)}.` : "Nessun DDT trovato."}</p>}
+              {ddt && !ddt.length && <p className="vuoto-linguetta">{vista === "giorno" ? `Nessun DDT${fornitore ? ` di ${fornitore}` : ""} del ${dataIt(giorno)}.` : `Nessun DDT${fornitore ? ` di ${fornitore}` : ""} trovato.`}</p>}
               <div className="elenco-ddt">
                 {ddt?.map((d) => (
                   <button type="button" key={d.id} className={`carta-ddt${tecnicoId && d.tecnico_id === tecnicoId ? " mio" : ""}${d.materiali?.length ? " con-anteprima" : ""}`} onClick={() => apri(d)}>

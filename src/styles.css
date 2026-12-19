@@ -1338,6 +1338,27 @@ body:has(.finestra-materiali) .comando-voce, body:has(.ricerca-telefono) .comand
 .scelta-vista-ddt button.attiva { background: var(--petrolio, #123b45); border-color: var(--petrolio, #123b45); color: #fff; }
 .giorno-ddt { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 .giorno-ddt input { min-height: 40px; }
+/* Fornitori preferiti (5 pulsanti personalizzabili) sopra la ricerca */
+.preferiti-ddt { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 38px; gap: 5px; }
+.preferiti-ddt button { min-width: 0; min-height: 36px; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--bordo, #ccd); border-radius: 18px; background: #fff; color: var(--testo, #223); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preferiti-ddt button svg { flex: none; color: #d9a400; }
+.preferiti-ddt button .nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.preferiti-ddt button.attivo { background: #0f7a85; border-color: #0f7a85; color: #fff; }
+.preferiti-ddt button.attivo svg { color: #ffe27a; }
+.preferiti-ddt button.vuoto { border-style: dashed; color: var(--tenue, #889); font-weight: 500; }
+.preferiti-ddt button.modifica { padding: 0; color: var(--tenue, #667); }
+.preferiti-ddt button.modifica.attivo { background: var(--petrolio, #123b45); border-color: var(--petrolio, #123b45); color: #fff; }
+.modifica-preferiti-ddt { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--bordo, #ccd); border-radius: 10px; background: #f4f8f9; }
+.modifica-preferiti-ddt p { margin: 0; }
+.finestra-da-ddt .modifica-preferiti-ddt label { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.modifica-preferiti-ddt label > span { width: 18px; font-weight: 700; color: var(--tenue, #667); text-align: center; }
+.modifica-preferiti-ddt input { flex: 1; min-width: 0; min-height: 38px; font-size: 16px; }
+.modifica-preferiti-ddt .togli { flex: none; width: 34px; height: 34px; border: 0; background: none; color: var(--errore, #c33); display: grid; place-items: center; cursor: pointer; }
+.modifica-preferiti-ddt .btn { align-self: flex-end; }
+@media (max-width: 560px) {
+  .preferiti-ddt { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .preferiti-ddt button.modifica { width: auto; }
+}
 .cerca-ddt { display: flex; align-items: center; gap: 6px; border: 1px solid var(--bordo, #ccd); border-radius: 8px; padding: 0 10px; background: #fff; }
 .cerca-ddt input { flex: 1; border: 0; outline: 0; min-height: 42px; font-size: 16px; background: transparent; }
 .legenda-ddt { display: flex; align-items: center; gap: 6px; margin: 0; }
