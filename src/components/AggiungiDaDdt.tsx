@@ -10,7 +10,8 @@ import { TestoConTecnici } from "./NomeTecnico";
 // "Aggiungi da DDT" nel rapportino: si sceglie un DDT di acquisto (del giorno o tra tutti),
 // poi i suoi materiali da aggiungere con la quantità. I DDT presi dal tecnico del rapportino hanno il bordo rosso.
 
-type Ddt = { id: number; data: string; numero_ddt: string | null; fornitore: string | null; tecnico_id: number | null; tecnico: string | null; righe: number; righe_prese?: number };
+type Ddt = { id: number; data: string; numero_ddt: string | null; fornitore: string | null; tecnico_id: number | null; tecnico: string | null; righe: number; righe_prese?: number;
+  materiali?: string[] | null }; // primi materiali del DDT, per riconoscerlo senza aprirlo (script 0090)
 // quantita_presa / presa_in: quanto è già stato messo nei rapportini e in quali (script 0038)
 type RigaDdt = { id: number; materiale_id: number | null; codice_barre: string | null; descrizione: string | null; unita_misura: string | null; quantita: number | null;
   quantita_presa?: number | null; presa_in?: string | null };
@@ -105,11 +106,19 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
               {ddt && !ddt.length && <p className="vuoto-linguetta">{vista === "giorno" ? `Nessun DDT del ${dataIt(giorno)}.` : "Nessun DDT trovato."}</p>}
               <div className="elenco-ddt">
                 {ddt?.map((d) => (
-                  <button type="button" key={d.id} className={`carta-ddt${tecnicoId && d.tecnico_id === tecnicoId ? " mio" : ""}`} onClick={() => apri(d)}>
-                    <b>{d.fornitore ?? "(fornitore?)"}</b>
-                    <span>DDT n. {d.numero_ddt ?? "—"} del {dataIt(d.data)} · {d.righe} {d.righe === 1 ? "materiale" : "materiali"}</span>
-                    {!!d.righe_prese && <span className={`gia-inserito${d.righe_prese >= d.righe ? "" : " in-parte"}`}>{d.righe_prese >= d.righe ? "✓ Tutti già inseriti nei rapportini" : `${d.righe_prese} di ${d.righe} già inseriti`}</span>}
-                    {d.tecnico && <span className="cella-tecnico">{d.tecnico}</span>}
+                  <button type="button" key={d.id} className={`carta-ddt${tecnicoId && d.tecnico_id === tecnicoId ? " mio" : ""}${d.materiali?.length ? " con-anteprima" : ""}`} onClick={() => apri(d)}>
+                    <span className="carta-ddt-info">
+                      <b>{d.fornitore ?? "(fornitore?)"}</b>
+                      <span>DDT n. {d.numero_ddt ?? "—"} del {dataIt(d.data)} · {d.righe} {d.righe === 1 ? "materiale" : "materiali"}</span>
+                      {!!d.righe_prese && <span className={`gia-inserito${d.righe_prese >= d.righe ? "" : " in-parte"}`}>{d.righe_prese >= d.righe ? "✓ Tutti già inseriti nei rapportini" : `${d.righe_prese} di ${d.righe} già inseriti`}</span>}
+                      {d.tecnico && <span className="cella-tecnico">{d.tecnico}</span>}
+                    </span>
+                    {!!d.materiali?.length && (
+                      <span className="anteprima-ddt" title={d.materiali.join("\n")}>
+                        {d.materiali.slice(0, 3).map((m, j) => <span key={j}>{m}</span>)}
+                        {d.righe > Math.min(3, d.materiali.length) && <span className="altri">+ altri {d.righe - Math.min(3, d.materiali.length)}</span>}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>

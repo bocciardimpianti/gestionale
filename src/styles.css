@@ -1344,8 +1344,19 @@ body:has(.finestra-materiali) .comando-voce, body:has(.ricerca-telefono) .comand
 .campione-mio { width: 18px; height: 12px; border: 2px solid #d9342b; border-radius: 3px; }
 .elenco-ddt { display: flex; flex-direction: column; gap: 8px; }
 .carta-ddt { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--bordo, #ccd); border-radius: 10px; background: #fff; cursor: pointer; }
-.carta-ddt > span { font-size: 13px; color: var(--tenue, #667); }
-.carta-ddt > span.cella-tecnico { color: #1f5fbf; }
+.carta-ddt-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.carta-ddt-info > span { font-size: 13px; color: var(--tenue, #667); }
+.carta-ddt-info > span.cella-tecnico { color: #1f5fbf; }
+/* Anteprima dei materiali del DDT: piccola, a destra (sotto sul telefono), una riga per materiale */
+.carta-ddt.con-anteprima { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 46%); align-items: center; gap: 4px 14px; }
+.anteprima-ddt { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-left: 10px; border-left: 2px solid var(--bordo, #dde); font-size: 12px; line-height: 1.35; color: #4a5560; }
+.anteprima-ddt > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.anteprima-ddt > span.altri { color: var(--tenue, #889); font-style: italic; }
+@media (max-width: 560px) {
+  .carta-ddt.con-anteprima { grid-template-columns: minmax(0, 1fr); }
+  .anteprima-ddt { padding: 4px 0 0; border-left: 0; border-top: 1px dashed var(--bordo, #dde); }
+  .anteprima-ddt > span:nth-child(n+3):not(.altri) { display: none; }
+}
 .carta-ddt.mio { border: 2px solid #d9342b; }
 .tutti-ddt { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .righe-ddt { display: flex; flex-direction: column; gap: 6px; }
