@@ -32,7 +32,8 @@ import DividiRapportino from "./DividiRapportino";
 import { totaliDivisi } from "../dividiRapportino";
 import InviaPreventivo, { type DatiInvio } from "./InviaPreventivo";
 import { htmlImpaginato } from "../inviaPreventivo";
-import type { PreventivoImpaginato as Impaginato } from "../stampe";
+import type { PreventivoImpaginato as Impaginato, SoluzionePreventivo } from "../stampe";
+import { aggiornaSoluzione, materialiDelPreventivo } from "../impaginatoRighe";
 
 interface Props {
   cfg: Archivio;
@@ -614,6 +615,17 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       const { error } = await supabase.rpc("registra_fgas", { p_rapporto: id, p_macchina: macchina, p_interne: testoUnitaInterne(righe) });
       // Senza lo script 0043 (unità interne) si registra come prima
       if (error) await supabase.rpc("registra_fgas", { p_rapporto: id, p_macchina: macchina });
+    }
+    // Preventivo già impaginato dai suoi materiali (non dal foglio guidato): elenco e totale dell'impaginato
+    // seguono i prezzi e i materiali appena salvati (il totale scritto a mano nell'impaginato resta)
+    if (cfg.sezione === "preventivi" && !nuovo) {
+      const { data: pi } = await supabase.from("preventivi").select("impaginato, configurazione").eq("id", id).maybeSingle();
+      const imp = pi?.impaginato as { soluzioni?: SoluzionePreventivo[] } | null;
+      if (imp?.soluzioni?.length && !pi?.configurazione) {
+        const ore = Number(dati.ore_lavoro ?? 0), tecnici = Number(dati.numero_tecnici ?? 1) || 1;
+        const agg = aggiornaSoluzione(imp.soluzioni[0], { materiali: materialiDelPreventivo(righe, ore, tecnici), totale: Number(totali.prezzo_scontato ?? 0) || 0 });
+        if (agg) await supabase.from("preventivi").update({ impaginato: { ...imp, soluzioni: imp.soluzioni.map((s, j) => (j === 0 ? agg.soluzione : s)) } }).eq("id", id);
+      }
     }
     if (cfg.sezione === "rapporti" && prelieviDdt.current.length) {
       const { error } = await supabase.rpc("registra_prelievi_ddt", { p_rapporto: id, p_righe: prelieviDdt.current });
