@@ -861,7 +861,7 @@ export const ARCHIVI: Record<string, Archivio> = {
       ],
       // Il prezzo finale si ricalcola solo cambiando prezzo o ricarico: i prezzi corretti a mano restano
       ricalcola: (r, chiave) => {
-        const prezzoFinale = !chiave || chiave === "prezzo" || chiave === "ricarico" || r.prezzo_finale == null
+        const prezzoFinale = !chiave || chiave === "prezzo" || chiave === "ricarico" || (r.prezzo_finale == null && chiave !== "prezzo_finale")
           ? Math.round(n(r.prezzo) * (1 + n(r.ricarico) / 100) * 10000) / 10000
           : n(r.prezzo_finale);
         return { ...r, prezzo_finale: prezzoFinale, totale: Math.round(n(r.quantita) * prezzoFinale * 100) / 100 };
@@ -1168,7 +1168,8 @@ export const ARCHIVI: Record<string, Archivio> = {
       // e torna a valere togliendo la spunta.
       ricalcola: (r, chiave, testata) => {
         const ricarico = testata?.senza_ricarico ? 0 : n(r.ricarico);
-        const prezzo = !chiave || chiave === "prezzo_base" || chiave === "ricarico" || r.prezzo == null
+        // Casella del prezzo svuotata per riscriverlo: resta vuota (non torna il prezzo calcolato)
+        const prezzo = !chiave || chiave === "prezzo_base" || chiave === "ricarico" || (r.prezzo == null && chiave !== "prezzo")
           ? Math.round(n(r.prezzo_base) * (1 + ricarico / 100) * 10000) / 10000
           : n(r.prezzo);
         return { ...r, prezzo, totale: Math.round(n(r.quantita) * prezzo * 100) / 100 };

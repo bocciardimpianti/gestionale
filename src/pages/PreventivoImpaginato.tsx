@@ -44,6 +44,21 @@ function aggiornaElenco(vecchio: MaterialeImpaginato[] | undefined, ora: string[
   const chiave = (l: MaterialeImpaginato[]) => JSON.stringify(l.map((m) => [m.nome, m.mostra]));
   return { elenco: finale, cambiato: chiave(finale) !== chiave(prima) };
 }
+const diverso = (a: unknown, b: unknown) => Math.abs(Number(a ?? 0) - Number(b ?? 0)) >= 0.005;
+const euroIt = (n: number) => n.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Prima soluzione rifatta con i materiali e il totale di adesso del preventivo (prezzi o materiali cambiati).
+ *  Il totale scritto a mano (diverso dall'ultimo totale dei materiali) resta: sotto la casella si propone quello nuovo. */
+function aggiornaSoluzione(s0: SoluzionePreventivo, ora: { materiali: string[]; totale: number }) {
+  const agg = aggiornaElenco(s0.materiali, ora.materiali);
+  const aMano = s0.totaleRighe != null && s0.totale != null && diverso(s0.totale, s0.totaleRighe);
+  const prezziCambiati = !!ora.totale && diverso(ora.totale, s0.totaleRighe ?? s0.totale) && !aMano;
+  if (!agg.cambiato && !prezziCambiati) return null;
+  const totale = aMano ? s0.totale : (ora.totale || s0.totale);
+  const messaggio = agg.cambiato
+    ? "I materiali del preventivo sono cambiati: elenco e totale aggiornati (salva per tenerli)."
+    : `I prezzi del preventivo sono cambiati: totale aggiornato${s0.totale ? ` da ${euroIt(Number(s0.totale))}` : ""} a ${euroIt(ora.totale)} € (salva per tenerlo).`;
+  return { soluzione: { ...s0, materiali: agg.elenco, totale, totaleRighe: ora.totale || s0.totaleRighe || null }, messaggio };
+}
 const nuovaSoluzione = (nuovaPagina = false): SoluzionePreventivo => ({ titolo: "", testo: "", totale: null, nuovaPagina });
 
 export default function PreventivoImpaginato() {
@@ -115,15 +130,16 @@ export default function PreventivoImpaginato() {
       if (nonSalvata) setOggetto(String(nonSalvata.dati.numero ?? r.numero ?? ""));
       setConRighe({ materiali, totale });
       if (!imp?.soluzioni?.length) {
-        setP({ soluzioni: [{ titolo: String(r.numero ?? "").toUpperCase(), testo: "", totale: totale || null, nuovaPagina: false, materiali: materiali.map((nome) => ({ nome, mostra: true, origine: nome })) }], nota: NOTA });
+        setP({ soluzioni: [{ titolo: String(r.numero ?? "").toUpperCase(), testo: "", totale: totale || null, totaleRighe: totale || null, nuovaPagina: false, materiali: materiali.map((nome) => ({ nome, mostra: true, origine: nome })) }], nota: NOTA });
         setModificato(true);
       } else {
-        // Impaginato già salvato: l'elenco si aggiorna con i materiali di adesso (nomi cambiati e spunte restano)
-        const agg = aggiornaElenco(imp.soluzioni[0].materiali, materiali);
-        if (agg.cambiato) {
-          setP({ soluzioni: imp.soluzioni.map((x, j) => (j === 0 ? { ...x, materiali: agg.elenco, totale: totale || x.totale } : x)), nota: imp.nota ?? NOTA });
+        // Impaginato già salvato: l'elenco e il totale si aggiornano con i materiali e i prezzi di adesso
+        // (nomi cambiati, spunte e totale scritto a mano restano)
+        const agg = aggiornaSoluzione(imp.soluzioni[0], { materiali, totale });
+        if (agg) {
+          setP({ soluzioni: imp.soluzioni.map((x, j) => (j === 0 ? agg.soluzione : x)), nota: imp.nota ?? NOTA });
           setModificato(true);
-          setStato("I materiali del preventivo sono cambiati: elenco e totale aggiornati (salva per tenerli).");
+          setStato(agg.messaggio);
         }
       }
     }).then(ripristinaBozza);
@@ -147,11 +163,10 @@ export default function PreventivoImpaginato() {
         if (b?.p?.soluzioni?.length) {
           // Materiali del preventivo cambiati dopo la bozza: si tiene il testo scritto, l'elenco e il totale si rifanno
           const ora = conRigheRef.current;
-          const agg = ora ? aggiornaElenco(b.p.soluzioni[0].materiali, ora.materiali) : null;
-          const cambiati = !!agg?.cambiato;
-          const pp = cambiati ? { ...b.p, soluzioni: b.p.soluzioni.map((x, j) => (j === 0 ? { ...x, materiali: agg!.elenco, totale: ora!.totale || x.totale } : x)) } : b.p;
+          const agg = ora ? aggiornaSoluzione(b.p.soluzioni[0], ora) : null;
+          const pp = agg ? { ...b.p, soluzioni: b.p.soluzioni.map((x, j) => (j === 0 ? agg.soluzione : x)) } : b.p;
           setP(pp); setTestoCliente(b.cliente); setData(b.data); setOggetto(b.oggetto); setModificato(true); setRipristinata(true);
-          setStato(`Ripristinate le modifiche non salvate del ${new Date(b.quando).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}.${cambiati ? " I materiali del preventivo sono cambiati: elenco e totale aggiornati." : ""}`);
+          setStato(`Ripristinate le modifiche non salvate del ${new Date(b.quando).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}.${agg ? " " + agg.messaggio.replace(" (salva per tenerli).", ".").replace(" (salva per tenerlo).", ".") : ""}`);
         }
       } catch { /* bozza illeggibile: si ignora */ }
       setCaricato(true);
@@ -298,6 +313,12 @@ export default function PreventivoImpaginato() {
               onChange={(e) => { const v = e.target.value.replace(/\./g, "").replace(",", "."); cambia(i, { totale: v.trim() === "" ? null : Number(v) || null }); }} />
             <span className="piccolo">{totaleTesto(s)}</span>
           </label>
+          {/* Totale scritto a mano diverso da quello dei materiali del preventivo: si può rimettere con un tocco */}
+          {i === 0 && conRighe && conRighe.totale > 0 && diverso(s.totale, conRighe.totale) && (
+            <button type="button" className="btn grigio piccolo-btn usa-totale" onClick={() => cambia(i, { totale: conRighe.totale, totaleRighe: conRighe.totale })}>
+              Usa il totale dei materiali del preventivo: {euroIt(conRighe.totale)} €
+            </button>
+          )}
         </div>
       ))}
       <div className="barra-soluzioni">
@@ -310,7 +331,7 @@ export default function PreventivoImpaginato() {
           Rifai il testo dal foglio guidato</button>}
         {conRighe && <button type="button" className="btn grigio" title="Rimette nella prima soluzione l'elenco dei materiali del preventivo (tutti spuntati) e il suo totale"
           onClick={() => confirm("Rifare l'elenco dai materiali del preventivo? I nomi cambiati a mano e le spunte dell'elenco si perdono (il testo scritto resta).") && (setModificato(true),
-            setP((x) => ({ ...x, soluzioni: x.soluzioni.map((s, j) => (j === 0 ? { ...s, titolo: s.titolo || oggetto.toUpperCase(), materiali: conRighe.materiali.map((nome) => ({ nome, mostra: true, origine: nome })), totale: conRighe.totale || null } : s)) })))}>
+            setP((x) => ({ ...x, soluzioni: x.soluzioni.map((s, j) => (j === 0 ? { ...s, titolo: s.titolo || oggetto.toUpperCase(), materiali: conRighe.materiali.map((nome) => ({ nome, mostra: true, origine: nome })), totale: conRighe.totale || null, totaleRighe: conRighe.totale || null } : s)) })))}>
           Rifai l'elenco dai materiali</button>}
       </div>
 

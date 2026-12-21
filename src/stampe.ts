@@ -266,7 +266,8 @@ ${d.tipologia_pagamento || d.modalita_pagamento ? `<p>Pagamento: ${esc([d.modali
 // materiali: elenco dei materiali del preventivo, separato dal testo; si stampano solo quelli spuntati, col nome scritto qui
 // origine: la voce come nasce dal preventivo (serve ad aggiornare l'elenco quando i materiali del preventivo cambiano)
 export type MaterialeImpaginato = { nome: string; mostra: boolean; origine?: string };
-export type SoluzionePreventivo = { titolo: string; testo: string; totale: number | null; nuovaPagina?: boolean; materiali?: MaterialeImpaginato[] };
+// totaleRighe: totale dei materiali del preventivo usato l'ultima volta (se "totale" è diverso, è stato scritto a mano)
+export type SoluzionePreventivo = { titolo: string; testo: string; totale: number | null; nuovaPagina?: boolean; materiali?: MaterialeImpaginato[]; totaleRighe?: number | null };
 export type PreventivoImpaginato = { soluzioni: SoluzionePreventivo[]; nota: string };
 export type PiedePreventivo = { riga1: string; riga2: string };
 

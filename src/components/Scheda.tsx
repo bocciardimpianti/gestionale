@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect, useLayoutEffect, useState, type FormEvent, type TextareaHTMLAttributes } from "react";
+import { useCallback, useRef, useEffect, useLayoutEffect, useState, type FormEvent, type TextareaHTMLAttributes, type InputHTMLAttributes } from "react";
 import { Camera, Image as ImageIcon, MapPin, PackagePlus, Truck, MessageCircle, Sparkles, ArrowDown, ArrowUp, Barcode, Mail, PencilLine, CircleMinus, CirclePlus, CreditCard, Maximize2, Minimize2, Minus, Phone, X, Split, FileClock, Receipt } from "lucide-react";
 import { euro } from "./Griglia";
 import { dataIso, dataIt, leggiTutto, registra, supabase, vuoto } from "../supabase";
@@ -962,10 +962,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                 c.solaLettura || !modificabile ? (
                   <span className="valore-riga">{c.tipo === "euro" ? euro(r[c.chiave]) : c.conTecnici ? <TestoConTecnici testo={String(r[c.chiave] ?? "")} /> : String(r[c.chiave] ?? "")}</span>
                 ) : (
-                  <input type={c.tipo && c.tipo !== "testo" ? "number" : "text"} inputMode={c.tipo && c.tipo !== "testo" ? "decimal" : undefined} step="0.01"
-                    aria-label={c.titolo}
-                    value={c.tipo === "euro" && r[c.chiave] != null && r[c.chiave] !== "" ? String(Math.round(Number(r[c.chiave]) * 100) / 100) : String(r[c.chiave] ?? "")}
-                    onChange={(e) => cambiaRiga(i, c.chiave, c.tipo && c.tipo !== "testo" ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value)} />
+                  c.tipo && c.tipo !== "testo"
+                    ? <CampoNumero aria-label={c.titolo} valore={r[c.chiave]} euro={c.tipo === "euro"} onCambia={(v) => cambiaRiga(i, c.chiave, v)} />
+                    : <input type="text" aria-label={c.titolo} value={String(r[c.chiave] ?? "")} onChange={(e) => cambiaRiga(i, c.chiave, e.target.value)} />
                 );
               return (
                 <>
@@ -1033,7 +1032,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                   onDoubleClick={(e) => {
                     const t = e.target as HTMLElement;
                     // Nei campi da modificare il doppio clic serve a selezionare il testo
-                    if (!r.materiale_id || t.closest("button, input[type=checkbox], input[type=number], select, textarea")) return;
+                    if (!r.materiale_id || t.closest("button, input[type=checkbox], input.numero-riga, select, textarea")) return;
                     window.getSelection()?.removeAllRanges();
                     apriMateriale(r.materiale_id);
                   }}
@@ -1055,12 +1054,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                       {c.solaLettura || !modificabile ? (
                         c.tipo === "euro" ? euro(r[c.chiave]) : c.conTecnici ? <TestoConTecnici testo={String(r[c.chiave] ?? "")} /> : String(r[c.chiave] ?? "")
                       ) : (
-                        <input
-                          type={c.tipo && c.tipo !== "testo" ? "number" : "text"}
-                          step="0.01"
-                          value={c.tipo === "euro" && r[c.chiave] != null && r[c.chiave] !== "" ? String(Math.round(Number(r[c.chiave]) * 100) / 100) : String(r[c.chiave] ?? "")}
-                          onChange={(e) => cambiaRiga(i, c.chiave, c.tipo && c.tipo !== "testo" ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value)}
-                        />
+                        c.tipo && c.tipo !== "testo"
+                          ? <CampoNumero aria-label={c.titolo} valore={r[c.chiave]} euro={c.tipo === "euro"} onCambia={(v) => cambiaRiga(i, c.chiave, v)} />
+                          : <input type="text" value={String(r[c.chiave] ?? "")} onChange={(e) => cambiaRiga(i, c.chiave, e.target.value)} />
                       )}
                     </td>
                   ))}
@@ -1718,4 +1714,25 @@ function AreaAuto(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
     return () => ro.disconnect();
   }, []);
   return <textarea ref={rif} rows={2} {...props} />;
+}
+
+// Numero nelle righe (quantità, prezzi, ricarico…): si scrive con la virgola o con il punto, come viene dalla tastiera.
+// Mentre si scrive resta il testo battuto (anche "12," o la casella vuota): il valore passa alla riga appena è un numero.
+export function CampoNumero({ valore, euro, onCambia, ...resto }: { valore: unknown; euro?: boolean; onCambia: (v: number | null) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
+  const [bozza, setBozza] = useState<string | null>(null);
+  const numeroVal = valore == null || valore === "" || !Number.isFinite(Number(valore)) ? null : Number(valore);
+  const mostra = numeroVal == null ? "" : String(euro ? Math.round(numeroVal * 100) / 100 : Math.round(numeroVal * 10000) / 10000).replace(".", ",");
+  return (
+    <input {...resto} type="text" inputMode="decimal" autoComplete="off" className={["numero-riga", resto.className].filter(Boolean).join(" ")}
+      value={bozza ?? mostra}
+      onFocus={(e) => { setBozza(mostra); resto.onFocus?.(e); }}
+      onBlur={(e) => { setBozza(null); resto.onBlur?.(e); }}
+      onChange={(e) => {
+        const t = e.target.value.replace(/[^\d.,-]/g, "");
+        setBozza(t);
+        const s = t.replace(",", ".");
+        if (s === "") return onCambia(null);
+        if (/^-?\d*\.?\d*$/.test(s) && /\d/.test(s)) onCambia(Number(s));
+      }} />
+  );
 }
