@@ -534,8 +534,9 @@ export default function PreventivoGuidato() {
                       <button aria-label="Più" onClick={() => cambiaAmbiente(a.chiave, (x) => ({ ...x, voci: x.voci.map((y, j) => (j === k ? { ...y, quantita: y.quantita + 1 } : y)) }))}><Plus size={14} /></button>
                     </span>
                     <span className="prezzo-voce">
-                      <input inputMode="decimal" defaultValue={String(v.prezzo).replace(".", ",")} aria-label="Montaggio a punto" title="Montaggio a punto (il frutto della serie si aggiunge sotto, in automatico)"
-                        onBlur={(e) => { const p = numero(e.target.value); if (!Number.isNaN(p) && p !== v.prezzo) cambiaAmbiente(a.chiave, (x) => ({ ...x, voci: x.voci.map((y, j) => (j === k ? { ...y, prezzo: p } : y)) })); }} />
+                      {/* Il totale si aggiorna mentre si scrive il prezzo (prima solo uscendo dalla casella) */}
+                      <CampoNumero etichetta="Montaggio a punto" valore={v.prezzo}
+                        onCambia={(p) => cambiaAmbiente(a.chiave, (x) => ({ ...x, voci: x.voci.map((y, j) => (j === k && y.prezzo !== p ? { ...y, prezzo: p } : y)) }))} />
                     </span>
                     <span className="totale-voce">{euro(v.prezzo * v.quantita)}</span>
                     <button className="togli-voce" aria-label="Togli la voce" onClick={() => cambiaAmbiente(a.chiave, (x) => ({ ...x, voci: x.voci.filter((_, j) => j !== k) }))}>×</button>
