@@ -6,6 +6,7 @@ import { dataIt, supabase } from "../supabase";
 import { useAuth } from "../auth";
 import { testoRiferimento } from "../components/SceltaPreventivo";
 import { mettiInMagazzino } from "../mettiInMagazzino";
+import { usePreferenza } from "../preferenze";
 
 // Confronta preventivi (solo titolari e amministrazione): un preventivo e tutti i rapportini che lo hanno come
 // "Rif. Preventivo". Schermo diviso: a sinistra i materiali del preventivo, a destra quelli realmente messi
@@ -101,6 +102,8 @@ export default function ConfrontaPreventivi() {
   const [dati, setDati] = useState<{ righePrev: RigaPrev[]; rapporti: Rapp[]; righeRapp: RigaRapp[]; codiciMat: Map<number, string[]>; righeDdt: RigaDdt[] } | null>(null);
   const [errore, setErrore] = useState("");
   const [filtro, setFiltro] = useState<Esito | "tutti">("tutti");
+  // Costo di un'ora di lavoro scritto a mano (vale per tutti i confronti); vuoto = la tariffa del preventivo
+  const [costoOra, setCostoOra] = usePreferenza<{ euro: number | null }>("confronto_costo_orario", { euro: null });
   const [scheda, setScheda] = useState<{ sezione: string; valori: Record<string, unknown> } | null>(null);
   const [abbinamenti, setAbbinamenti] = useState<Abbinamenti>({});
   // Finestra di abbinamento: da un materiale del preventivo ("prev") o da uno messo non preventivato ("messo")
@@ -283,8 +286,11 @@ export default function ConfrontaPreventivi() {
   const importoGuadagno = vociGuadagno.reduce((t, r) => t + n(r.totale), 0);
   // Voci descrittive scritte solo per il preventivo (non si installano)
   const importoDescrittive = (dati?.righePrev ?? []).filter((r) => r.solo_preventivo && !eGuadagno(r) && !eManodopera(r)).reduce((t, r) => t + n(r.totale), 0);
-  const tariffa = (confronto ?? []).map((p) => n(p.tariffa_oraria)).find((x) => x > 0) ?? 0;
   const manodoperaRighePrev = (dati?.righePrev ?? []).filter(eManodopera).reduce((t, r) => t + n(r.totale), 0);
+  // Tariffa oraria del preventivo: quella del riquadro Manodopera, se no quella delle righe "Manodopera" (importo ÷ ore)
+  const tariffaPrev = (confronto ?? []).map((p) => n(p.tariffa_oraria)).find((x) => x > 0)
+    ?? (oreRighePrev > 0 ? Math.round((manodoperaRighePrev / oreRighePrev) * 100) / 100 : 0);
+  const tariffa = costoOra.euro != null && costoOra.euro >= 0 ? costoOra.euro : tariffaPrev;
   const manodoperaPrev = (confronto ?? []).reduce((t, p) => t + n(p.ore_lavoro) * (p.numero_tecnici == null ? 1 : n(p.numero_tecnici)) * n(p.tariffa_oraria), 0) + manodoperaRighePrev;
   const totalePrev = scelto ? senzaIva(scelto) : 0;
   // Si detraggono le ore lavorate davvero (dai rapportini), non quelle preventivate
@@ -395,7 +401,12 @@ export default function ConfrontaPreventivi() {
                 <div className={`cp-g-voce ${margineMateriale >= 0 ? "verde" : "rosso"}`}><span className="piccolo">Guadagno sul materiale</span><b>{euro(margineMateriale)}</b>
                   <span className="piccolo">preventivo − materiali · {perc(margineMateriale)}</span></div>
                 <div className="cp-g-voce"><span className="piccolo">Spese complessive</span><b>{euro(speseComplessive)}</b>
-                  <span className="piccolo">materiali {euro(importoMessoMat)} + {qta(oreLavorate)} h lavorate × {euro(tariffa)} = {euro(costoOre)}</span></div>
+                  <span className="piccolo">materiali {euro(importoMessoMat)} + {qta(oreLavorate)} h lavorate × {euro(tariffa)} = {euro(costoOre)}</span>
+                  <div className="piccolo cp-costo-ora"><span>Costo di un'ora</span>
+                    <input aria-label="Costo di un'ora" type="number" min={0} step="0.5" inputMode="decimal" value={costoOra.euro ?? ""} placeholder={tariffaPrev ? String(tariffaPrev).replace(".", ",") : "0"}
+                      onChange={(e) => setCostoOra({ euro: e.target.value === "" ? null : Number(e.target.value) })} /><span>€/h</span>
+                    <span className="cp-costo-nota">{costoOra.euro != null ? <button type="button" className="link" onClick={() => setCostoOra({ euro: null })}>usa quella del preventivo{tariffaPrev ? ` (${euro(tariffaPrev)})` : ""}</button> : tariffaPrev ? "dal preventivo" : "il preventivo non ha una tariffa: scrivila"}</span>
+                  </div></div>
                 <div className={`cp-g-voce ${margine >= 0 ? "verde" : "rosso"}`}><span className="piccolo">Guadagno complessivo</span><b>{euro(margine)}</b>
                   <span className="piccolo">preventivo − materiali − ore lavorate · {perc(margine)}</span></div>
               </div>

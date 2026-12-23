@@ -2777,6 +2777,10 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .cp-g-voce { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-left: 1px solid #eef0f2; }
 .cp-g-voce:first-child { border-left: 0; }
 .cp-g-voce b { font-size: 18px; }
+.cp-costo-ora { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
+.cp-costo-ora input { width: 70px; padding: 2px 6px; font-size: 13px; text-align: right; }
+.cp-costo-ora .cp-costo-nota { flex-basis: 100%; }
+.cp-costo-ora .link { background: none; border: 0; padding: 0; color: var(--blu, #1d6fb8); text-decoration: underline; cursor: pointer; font-size: inherit; }
 .cp-g-voce.verde { background: #eaf7ee; }
 .cp-g-voce.verde b { color: #1f7a3c; }
 .cp-g-voce.rosso { background: #fdeceb; }
