@@ -7,6 +7,7 @@ import { useAuth } from "../auth";
 import { testoRiferimento } from "../components/SceltaPreventivo";
 import { mettiInMagazzino } from "../mettiInMagazzino";
 import { usePreferenza } from "../preferenze";
+import AccorpaInterventi from "../components/AccorpaInterventi";
 
 // Confronta preventivi (solo titolari e amministrazione): un preventivo e tutti i rapportini che lo hanno come
 // "Rif. Preventivo". Schermo diviso: a sinistra i materiali del preventivo, a destra quelli realmente messi
@@ -102,6 +103,8 @@ export default function ConfrontaPreventivi() {
   const [dati, setDati] = useState<{ righePrev: RigaPrev[]; rapporti: Rapp[]; righeRapp: RigaRapp[]; codiciMat: Map<number, string[]>; righeDdt: RigaDdt[] } | null>(null);
   const [errore, setErrore] = useState("");
   const [filtro, setFiltro] = useState<Esito | "tutti">("tutti");
+  // Cosa si accorpa: preventivi (con i loro rapportini) o interventi di un cliente scelti uno per uno
+  const [modo, setModo] = useState<"preventivi" | "interventi">("preventivi");
   // Costo di un'ora di lavoro scritto a mano (vale per tutti i confronti); vuoto = la tariffa del preventivo
   const [costoOra, setCostoOra] = usePreferenza<{ euro: number | null }>("confronto_costo_orario", { euro: null });
   const [scheda, setScheda] = useState<{ sezione: string; valori: Record<string, unknown> } | null>(null);
@@ -323,9 +326,16 @@ export default function ConfrontaPreventivi() {
       <div className="testata">
         <h1><span className="icona-titolo"><ArrowLeftRight size={20} /></span>Confronta preventivi</h1>
       </div>
-      {errore && <p className="errore">{errore}</p>}
-
+      {errore && modo === "preventivi" && <p className="errore">{errore}</p>}
       {!scelto && (
+        <div className="sc-rapidi cp-modo">
+          <button type="button" className={`sc-filtro${modo === "preventivi" ? " attivo" : ""}`} onClick={() => setModo("preventivi")}>Preventivi</button>
+          <button type="button" className={`sc-filtro${modo === "interventi" ? " attivo" : ""}`} onClick={() => setModo("interventi")}>Interventi di un cliente</button>
+        </div>
+      )}
+      {modo === "interventi" && !scelto && <AccorpaInterventi costoOra={costoOra} setCostoOra={setCostoOra} />}
+
+      {!scelto && modo === "preventivi" && (
         <>
           <p className="piccolo">Spunta uno o più preventivi (es. gli appartamenti dello stesso cantiere): vengono accorpati e confrontati con tutti i rapportini che li hanno in <b>Rif. Preventivo</b>.</p>
           <label className="cp-cerca"><Search size={16} /><input type="search" placeholder="Cerca oggetto, cliente, data…" value={cerca} onChange={(e) => setCerca(e.target.value)} autoFocus /></label>

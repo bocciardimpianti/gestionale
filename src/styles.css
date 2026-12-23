@@ -2777,6 +2777,19 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .cp-g-voce { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-left: 1px solid #eef0f2; }
 .cp-g-voce:first-child { border-left: 0; }
 .cp-g-voce b { font-size: 18px; }
+.cp-modo { margin-bottom: 10px; }
+.ai-tabella { background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 10px; overflow: hidden; margin-top: 12px; }
+.ai-riga { display: grid; grid-template-columns: minmax(0, 1fr) 100px 100px 100px 100px; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid #eef0f2; }
+.ai-riga .cp-descr { display: flex; flex-direction: column; min-width: 0; }
+.ai-riga .cp-num { text-align: right; white-space: nowrap; }
+.ai-titoli { background: #123b45; color: #fff; font-weight: 600; font-size: 12px; border-top: 0; }
+.ai-titoli span:not(:first-child) { text-align: right; }
+.ai-piu { color: #1f7a3c; }
+.ai-meno { color: #b0302a; }
+@media (max-width: 760px) {
+  .ai-riga { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .ai-riga > :nth-child(3), .ai-riga > :nth-child(5) { display: none; }
+}
 .cp-costo-ora { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; }
 .cp-costo-ora input { width: 70px; padding: 2px 6px; font-size: 13px; text-align: right; }
 .cp-costo-ora .cp-costo-nota { flex-basis: 100%; }
