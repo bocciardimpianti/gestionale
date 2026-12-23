@@ -3172,3 +3172,13 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .fi-grande-testa button { border: 0; background: none; color: #fff; width: 36px; height: 36px; display: grid; place-items: center; cursor: pointer; }
 .fi-grande img { max-width: 100%; max-height: calc(94vh - 48px); object-fit: contain; display: block; margin: 0 auto; }
 .fi-grande .piccolo { color: #ddd; padding: 40px; }
+
+/* Piede della scheda su tablet: i pulsanti (E-mail, WhatsApp, Impagina…) restano nella barra, che va a capo se serve */
+@media (max-width: 1500px) and (min-width: 761px) {
+  .finestra-scheda .scheda-piede { height: auto; min-height: 42px; flex-wrap: wrap; gap: 6px 12px; padding-top: 5px; padding-bottom: 5px; }
+  .finestra-scheda .scheda-piede .utente-scheda { display: none; }
+  .finestra-scheda .comandi-piede { gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
+  .finestra-scheda .scheda-piede .invia-preventivo { flex-wrap: nowrap; }
+  .finestra-scheda .scheda-piede .invia-preventivo { position: relative; }
+  .finestra-scheda .scheda-piede .invia-preventivo .stato-invio { position: absolute; bottom: calc(100% + 6px); left: 0; white-space: nowrap; background: #fff; padding: 3px 8px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+}

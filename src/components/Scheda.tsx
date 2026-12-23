@@ -1733,7 +1733,10 @@ function AreaAuto(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 export function CampoNumero({ valore, euro, onCambia, ...resto }: { valore: unknown; euro?: boolean; onCambia: (v: number | null) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
   const [bozza, setBozza] = useState<string | null>(null);
   const numeroVal = valore == null || valore === "" || !Number.isFinite(Number(valore)) ? null : Number(valore);
-  const mostra = numeroVal == null ? "" : String(euro ? Math.round(numeroVal * 100) / 100 : Math.round(numeroVal * 10000) / 10000).replace(".", ",");
+  // Si mostra il valore vero (fino a 4 decimali): arrotondato (es. 0,9977 → "1") sembrerebbe già giusto e riscrivendolo
+  // la casella non noterebbe il cambio, lasciando il totale com'era. Gli importi in euro hanno almeno 2 decimali.
+  const quattro = numeroVal == null ? 0 : Math.round(numeroVal * 10000) / 10000;
+  const mostra = numeroVal == null ? "" : (euro && !Number.isInteger(quattro) && Math.round(quattro * 100) === quattro * 100 ? quattro.toFixed(2) : String(quattro)).replace(".", ",");
   return (
     <input {...resto} type="text" inputMode="decimal" autoComplete="off" className={["numero-riga", resto.className].filter(Boolean).join(" ")}
       value={bozza ?? mostra}
