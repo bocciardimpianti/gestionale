@@ -12,7 +12,7 @@ import { mettiInMagazzino } from "../mettiInMagazzino";
 // nei rapportini, sulla stessa riga quando sono lo stesso materiale. Si vede cosa è installato del tutto,
 // in parte, non installato e cosa è stato messo senza essere nel preventivo; poi le ore preventivate e lavorate.
 
-type Prev = { id: number; data: string; numero: string | null; totale: number | null; imponibile: number | null; stato: string | null;
+type Prev = { id: number; data: string; numero: string | null; totale: number | null; imponibile: number | null; prezzo_scontato?: number | null; stato: string | null;
   ore_lavoro: number | null; numero_tecnici: number | null; tariffa_oraria: number | null; manodopera?: number | null; cliente?: { nome: string } | null; cliente_id: number | null;
   // Materiale del preventivo → materiale simile messo nei rapportini, abbinati a mano (script 0075)
   // (uno o più materiali messi per lo stesso materiale del preventivo)
@@ -20,6 +20,8 @@ type Prev = { id: number; data: string; numero: string | null; totale: number | 
   // Rapportini aggiunti a mano al confronto (es. vecchi interventi con un riferimento scritto in altro modo; script 0077)
   rapporti_confronto?: number[] | null };
 type Abbinamenti = Record<string, string | string[]>;
+// Importo del preventivo senza IVA (già scontato): le spese si confrontano con questo, non col totale IVA compresa
+const senzaIva = (p: Prev) => (n(p.prezzo_scontato) > 0 ? n(p.prezzo_scontato) : n(p.imponibile) > 0 ? n(p.imponibile) : n(p.totale));
 const listaDi = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
 type RigaPrev = { materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null; totale: number | null; solo_preventivo?: boolean; codice_barre?: string | null };
 type Rapp = { id: number; numero: number | null; data: string; totale_ore: number | null; imponibile: number | null; tecnico?: { nome: string } | null; attivita: string | null; rif_preventivo?: string | null; cliente?: { nome: string } | null; aMano?: boolean };
@@ -89,6 +91,7 @@ export default function ConfrontaPreventivi() {
     return {
       ...primo, numero: confronto.map((p) => p.numero || "Preventivo").join(" + "),
       totale: confronto.reduce((t, p) => t + n(p.totale ?? p.imponibile), 0), imponibile: null,
+      prezzo_scontato: confronto.reduce((t, p) => t + senzaIva(p), 0),
       ore_lavoro: confronto.reduce((t, p) => t + n(p.ore_lavoro) * (p.numero_tecnici == null ? 1 : n(p.numero_tecnici)), 0), numero_tecnici: 1,
       cliente: { nome: clienti.join(", ") },
       abbinamenti_confronto: Object.assign({}, ...confronto.map((p) => p.abbinamenti_confronto ?? {})),
@@ -283,10 +286,13 @@ export default function ConfrontaPreventivi() {
   const tariffa = (confronto ?? []).map((p) => n(p.tariffa_oraria)).find((x) => x > 0) ?? 0;
   const manodoperaRighePrev = (dati?.righePrev ?? []).filter(eManodopera).reduce((t, r) => t + n(r.totale), 0);
   const manodoperaPrev = (confronto ?? []).reduce((t, p) => t + n(p.ore_lavoro) * (p.numero_tecnici == null ? 1 : n(p.numero_tecnici)) * n(p.tariffa_oraria), 0) + manodoperaRighePrev;
-  const totalePrev = scelto ? n(scelto.totale ?? scelto.imponibile) : 0;
+  const totalePrev = scelto ? senzaIva(scelto) : 0;
+  // Si detraggono le ore lavorate davvero (dai rapportini), non quelle preventivate
   const costoOre = oreLavorate * tariffa;
-  const realmente = importoMessoMat + costoOre;
-  const margine = totalePrev - realmente;
+  const margineMateriale = totalePrev - importoMessoMat;
+  const speseComplessive = importoMessoMat + costoOre;
+  const margine = totalePrev - speseComplessive;
+  const perc = (x: number) => (totalePrev ? `${Math.round((x / totalePrev) * 1000) / 10}% del preventivo` : "");
   const numeroDi = new Map((dati?.rapporti ?? []).map((r) => [r.id, r]));
   // DDT di acquisto in cui c'è il materiale (stesso articolo o stesso codice del fornitore), raggruppati per DDT
   const ddtDi = (v: Voce) => {
@@ -382,14 +388,16 @@ export default function ConfrontaPreventivi() {
               </div>
 
               <div className="cp-guadagno">
-                <div className="cp-g-voce"><span className="piccolo">Preventivato</span><b>{euro(totalePrev)}</b>
-                  <span className="piccolo">materiali {euro(importoPrevMat)} · manodopera {euro(manodoperaPrev)}{importoGuadagno ? ` · voci di guadagno ${euro(importoGuadagno)}` : ""}{importoDescrittive ? ` · voci descrittive ${euro(importoDescrittive)}` : ""}</span></div>
-                <div className="cp-g-voce"><span className="piccolo">Voci di guadagno</span><b>{euro(importoGuadagno)}</b>
-                  <span className="piccolo">{vociGuadagno.length ? vociGuadagno.map((r) => r.descrizione).join(" · ") : "nessuna (materiale vario, perdite di tempo…)"}</span></div>
-                <div className="cp-g-voce"><span className="piccolo">Realmente arrivato</span><b>{euro(realmente)}</b>
-                  <span className="piccolo">materiali messi {euro(importoMessoMat)} + {qta(oreLavorate)} h × {euro(tariffa)} = {euro(costoOre)}</span></div>
-                <div className={`cp-g-voce ${margine >= 0 ? "verde" : "rosso"}`}><span className="piccolo">Guadagno reale</span><b>{euro(margine)}</b>
-                  <span className="piccolo">{totalePrev ? `${Math.round((margine / totalePrev) * 1000) / 10}% del preventivo` : ""}{importoGuadagno ? ` · previsto ${euro(importoGuadagno)} di voci di guadagno` : ""}</span></div>
+                <div className="cp-g-voce"><span className="piccolo">Preventivato (senza IVA)</span><b>{euro(totalePrev)}</b>
+                  <span className="piccolo">materiali {euro(importoPrevMat)} · manodopera {euro(manodoperaPrev)}{importoGuadagno ? ` · voci di guadagno ${euro(importoGuadagno)} (${vociGuadagno.map((r) => r.descrizione).join(", ")})` : ""}{importoDescrittive ? ` · voci descrittive ${euro(importoDescrittive)}` : ""}</span></div>
+                <div className="cp-g-voce"><span className="piccolo">Spese materiale</span><b>{euro(importoMessoMat)}</b>
+                  <span className="piccolo">materiali messi nei rapportini (senza le ore)</span></div>
+                <div className={`cp-g-voce ${margineMateriale >= 0 ? "verde" : "rosso"}`}><span className="piccolo">Guadagno sul materiale</span><b>{euro(margineMateriale)}</b>
+                  <span className="piccolo">preventivo − materiali · {perc(margineMateriale)}</span></div>
+                <div className="cp-g-voce"><span className="piccolo">Spese complessive</span><b>{euro(speseComplessive)}</b>
+                  <span className="piccolo">materiali {euro(importoMessoMat)} + {qta(oreLavorate)} h lavorate × {euro(tariffa)} = {euro(costoOre)}</span></div>
+                <div className={`cp-g-voce ${margine >= 0 ? "verde" : "rosso"}`}><span className="piccolo">Guadagno complessivo</span><b>{euro(margine)}</b>
+                  <span className="piccolo">preventivo − materiali − ore lavorate · {perc(margine)}</span></div>
               </div>
 
               {voci.some((v) => v.chiave.startsWith("d")) && (
