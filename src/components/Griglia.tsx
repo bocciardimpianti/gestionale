@@ -98,6 +98,17 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
   const [filtri, setFiltri] = useState<Record<string, string>>({});
   // Disegna solo le righe visibili (più un margine), per restare veloce con migliaia di record
   const scorri = useRef<HTMLDivElement>(null);
+  // Larghezza visibile dell'elenco: se le colonne non ci stanno, si stringe la colonna di testo più larga
+  const [disponibile, setDisponibile] = useState(0);
+  useEffect(() => {
+    const el = scorri.current;
+    if (!el) return;
+    const misura = () => setDisponibile(el.clientWidth);
+    misura();
+    const ro = new ResizeObserver(misura);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [finestra, setFinestra] = useState({ alto: 0, altezza: 900 });
   const telefono = useTelefono();
   const [quanti, setQuanti] = useState(60);
@@ -408,7 +419,15 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
   });
 
   // Tablet: la colonna delle foto è più larga del 30% (foto più grandi, vedi styles.css)
-  const larghezza = (c: Colonna) => (c.tipo === "miniatura" ? Math.round(c.larghezza * (tabletFoto ? 1.7 : 1.3)) : c.larghezza);
+  const larghezzaBase = (c: Colonna) => (c.tipo === "miniatura" ? Math.round(c.larghezza * (tabletFoto ? 1.7 : 1.3)) : c.larghezza);
+  // Colonne che non stanno nello schermo (es. tablet con lo zoom): la colonna di testo più larga (es. Descrizione)
+  // si stringe quanto serve, fino a un minimo, così Importo e le altre si vedono senza scorrere di lato
+  const totaleBase = larghezzaPrima + colonne.reduce((t, c) => t + larghezzaBase(c), 0);
+  const elastica = disponibile && totaleBase > disponibile
+    ? [...colonne].filter((c) => !c.tipo || c.tipo === "materiale").sort((a, b) => b.larghezza - a.larghezza)[0]
+    : undefined;
+  const stretta = elastica ? Math.max(Math.min(160, elastica.larghezza), elastica.larghezza - (totaleBase - disponibile) - 2) : 0;
+  const larghezza = (c: Colonna) => (elastica && c.chiave === elastica.chiave ? stretta : larghezzaBase(c));
   const larghezze = (
     <colgroup>
       <col style={{ width: larghezzaPrima }} />
