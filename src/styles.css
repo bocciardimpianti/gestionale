@@ -2778,6 +2778,8 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .cp-g-voce:first-child { border-left: 0; }
 .cp-g-voce b { font-size: 18px; }
 .cp-modo { margin-bottom: 10px; }
+.cp-riepilogo:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .cp-riepilogo:has(> :nth-child(5)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ai-tabella { background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 10px; overflow: hidden; margin-top: 12px; }
 .ai-riga { display: grid; grid-template-columns: minmax(0, 1fr) 100px 100px 100px 100px; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid #eef0f2; }
 .ai-riga .cp-descr { display: flex; flex-direction: column; min-width: 0; }

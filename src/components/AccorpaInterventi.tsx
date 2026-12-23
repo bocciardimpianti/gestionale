@@ -9,7 +9,7 @@ import { ordinaPerInizio } from "./Autocompleta";
 // rapportini e si vede il lavoro nel complesso: ore per tecnico, materiali messi (costo d'acquisto e venduto),
 // fatturato, guadagno sul materiale e guadagno complessivo con le ore lavorate.
 
-type Rapp = { id: number; numero: number | null; data: string; totale_ore: number | null; imponibile: number | null; tariffa_oraria: number | null;
+type Rapp = { id: number; numero: number | null; data: string; totale_ore: number | null; imponibile: number | null; tariffa_oraria: number | null; diritto_chiamata?: number | null;
   attivita: string | null; rif_preventivo: string | null; tecnico?: { nome: string } | null };
 type Riga = { rapporto_id: number; materiale_id: number | null; descrizione: string | null; quantita: number | null; unita_misura: string | null;
   prezzo: number | null; prezzo_finale: number | null; totale: number | null };
@@ -22,8 +22,9 @@ const qta = (v: number) => v.toLocaleString("it-IT", { maximumFractionDigits: 3 
 // Righe di manodopera / ore di lavoro (contano nelle ore) e righe che non sono materiali (diritto di chiamata, trasferta)
 const MANODOPERA = /manodopera|ore\s+(di\s+)?lavoro|^ore\b|mano\s+d['’]?opera/i;
 const eManodopera = (r: { descrizione: string | null }) => MANODOPERA.test(String(r.descrizione ?? ""));
+const eDiritto = (r: { descrizione: string | null }) => /^diritto/i.test(String(r.descrizione ?? "").trim());
 const nonMateriale = (r: Riga) => eManodopera(r) || (!r.materiale_id && /^(diritto|trasferta|uscita|km\b)/i.test(String(r.descrizione ?? "").trim()));
-const SELECT = "id, numero, data, totale_ore, imponibile, tariffa_oraria, attivita, rif_preventivo, tecnico:tecnici(nome)";
+const SELECT = "id, numero, data, totale_ore, imponibile, tariffa_oraria, diritto_chiamata, attivita, rif_preventivo, tecnico:tecnici(nome)";
 
 export default function AccorpaInterventi({ costoOra, setCostoOra }: {
   costoOra: { euro: number | null }; setCostoOra: (v: { euro: number | null }) => void;
@@ -121,13 +122,21 @@ export default function AccorpaInterventi({ costoOra, setCostoOra }: {
     const costoMateriali = Math.round(materiali.reduce((t, v) => t + v.costo, 0) * 100) / 100;
     const vendutoMateriali = Math.round(materiali.reduce((t, v) => t + v.venduto, 0) * 100) / 100;
     const fatturato = accorpati.reduce((t, r) => t + n(r.imponibile), 0);
+    // Diritto di chiamata: quello del rapportino (Tariffe) più le eventuali righe "Diritto di chiamata"
+    const dirittoRighe = new Map<number, number>();
+    for (const r of righe) if (eDiritto(r) && !r.materiale_id) dirittoRighe.set(r.rapporto_id, (dirittoRighe.get(r.rapporto_id) ?? 0) + n(r.totale));
+    const dirittoDi = (r: Rapp) => n(r.diritto_chiamata) + (dirittoRighe.get(r.id) ?? 0);
+    const diritto = Math.round(accorpati.reduce((t, r) => t + dirittoDi(r), 0) * 100) / 100;
+    const conDiritto = accorpati.filter((r) => dirittoDi(r) > 0).length;
+    // Ore fatturate: ore × tariffa del rapportino più le righe "Manodopera"
+    const oreFatturate = Math.round((accorpati.reduce((t, r) => t + n(r.totale_ore) * n(r.tariffa_oraria), 0) + importoOreRighe.euro) * 100) / 100;
     // Tariffa degli interventi: quella dei rapportini (media pesata sulle ore), se no quella delle righe "Manodopera"
     const conTariffa = accorpati.filter((r) => n(r.tariffa_oraria) > 0 && oreDi(r) > 0);
     const oreConTariffa = conTariffa.reduce((t, r) => t + oreDi(r), 0);
     const tariffaRapp = oreConTariffa > 0
       ? Math.round((conTariffa.reduce((t, r) => t + oreDi(r) * n(r.tariffa_oraria), 0) / oreConTariffa) * 100) / 100
       : importoOreRighe.ore > 0 ? Math.round((importoOreRighe.euro / importoOreRighe.ore) * 100) / 100 : 0;
-    return { ore, oreDi, perTecnico, materiali, costoMateriali, vendutoMateriali, fatturato, tariffaRapp, senzaCosto: materiali.filter((v) => v.senzaCosto).length };
+    return { ore, oreDi, perTecnico, diritto, conDiritto, dirittoDi, oreFatturate, materiali, costoMateriali, vendutoMateriali, fatturato, tariffaRapp, senzaCosto: materiali.filter((v) => v.senzaCosto).length };
   }, [accorpati, righe]);
 
   // ---- 1. Scelta del cliente ----
@@ -210,7 +219,7 @@ export default function AccorpaInterventi({ costoOra, setCostoOra }: {
         <span className="piccolo"><b>{accorpati.length}</b> {accorpati.length === 1 ? "intervento" : "interventi"}:</span>
         {accorpati.map((r) => (
           <span key={r.id} className="cp-chip">
-            <button type="button" title={r.attivita ?? ""} onClick={() => apri(r.id)}>n. {r.numero ?? "?"} · {dataIt(r.data)} · {r.tecnico?.nome ?? "—"} · {qta(c ? c.oreDi(r) : n(r.totale_ore))} h</button>
+            <button type="button" title={r.attivita ?? ""} onClick={() => apri(r.id)}>n. {r.numero ?? "?"} · {dataIt(r.data)} · {r.tecnico?.nome ?? "—"} · {qta(c ? c.oreDi(r) : n(r.totale_ore))} h{c && c.dirittoDi(r) > 0 ? ` · diritto ${euro(c.dirittoDi(r))}` : ""}</button>
             <button type="button" className="cp-chip-togli" title="Togli dall'accorpamento" onClick={() => { setSpunte((s) => { const x = new Set(s); x.delete(r.id); return x; }); setAccorpati((a) => (a ?? []).filter((x) => x.id !== r.id)); }}>✕</button>
           </span>
         ))}
@@ -224,6 +233,8 @@ export default function AccorpaInterventi({ costoOra, setCostoOra }: {
             <div className="cp-tile"><span className="piccolo"><Clock size={13} /> Ore</span>
               <b>{qta(c.ore)} <small>lavorate</small></b>
               {c.perTecnico.size > 0 && <span className="piccolo">{[...c.perTecnico].map(([t, h]) => `${t} ${qta(h)} h`).join(" · ")}</span>}</div>
+            <div className="cp-tile"><span className="piccolo">Diritto di chiamata</span><b>{euro(c.diritto)}</b>
+              <span className="piccolo">{c.conDiritto ? `in ${c.conDiritto} ${c.conDiritto === 1 ? "intervento" : "interventi"} su ${accorpati.length}` : "nessun intervento con diritto di chiamata"}</span></div>
             <div className="cp-tile"><span className="piccolo">Materiali</span><b>{c.materiali.length} <small>articoli</small></b>
               <span className="piccolo">costo {euro(c.costoMateriali)} · venduti a {euro(c.vendutoMateriali)}</span></div>
             <div className={`cp-tile${c.vendutoMateriali - c.costoMateriali >= 0 ? "" : " arancio"}`}><span className="piccolo">Ricarico sul materiale</span>
@@ -233,7 +244,7 @@ export default function AccorpaInterventi({ costoOra, setCostoOra }: {
 
           <div className="cp-guadagno">
             <div className="cp-g-voce"><span className="piccolo">Fatturato (senza IVA)</span><b>{euro(c.fatturato)}</b>
-              <span className="piccolo">imponibile dei rapportini · materiali {euro(c.vendutoMateriali)} · ore, diritto e altro {euro(Math.max(0, c.fatturato - c.vendutoMateriali))}</span></div>
+              <span className="piccolo">materiali {euro(c.vendutoMateriali)} · ore {euro(c.oreFatturate)} · diritto di chiamata {euro(c.diritto)}{Math.abs(c.fatturato - c.vendutoMateriali - c.oreFatturate - c.diritto) >= 0.01 ? ` · altro ${euro(c.fatturato - c.vendutoMateriali - c.oreFatturate - c.diritto)}` : ""}</span></div>
             <div className="cp-g-voce"><span className="piccolo">Spese materiale</span><b>{euro(c.costoMateriali)}</b>
               <span className="piccolo">costo d'acquisto dei materiali messi (senza le ore)</span></div>
             <div className={`cp-g-voce ${margineMateriale >= 0 ? "verde" : "rosso"}`}><span className="piccolo">Guadagno sul materiale</span><b>{euro(margineMateriale)}</b>
