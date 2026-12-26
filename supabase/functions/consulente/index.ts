@@ -114,10 +114,10 @@ Deno.serve(async (req) => {
 
     const r = await client.beta.messages.create({
       model: MODELLO,
-      max_tokens: 12000,
+      max_tokens: 8000,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
-      output_config: { effort: "high", format: { type: "json_schema", schema: SCHEMA_ANALISI } },
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA_ANALISI } },
       system: ISTRUZIONI,
       messages: [{ role: "user", content: `Riepilogo dei numeri dell'azienda:\n${dati}\n\nAnalizzali: dove sto spendendo troppo e cosa posso migliorare per far crescere l'azienda?` }],
     });

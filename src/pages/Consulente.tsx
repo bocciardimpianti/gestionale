@@ -167,7 +167,10 @@ export default function Consulente() {
     if (error) {
       let msg = error.message;
       try { msg = (await (error as { context?: Response }).context?.json())?.errore ?? msg; } catch { /* niente */ }
-      throw new Error(/Failed to send|not found|404/i.test(msg) ? "Su Supabase manca la funzione \"consulente\": pubblicala (Edge Functions)" : msg);
+      const codice = (error as { context?: Response }).context?.status;
+      throw new Error(codice === 404 || /not found/i.test(msg) ? "Su Supabase manca la funzione \"consulente\": pubblicala (Edge Functions) con questo nome, tutto minuscolo"
+        : /Failed to send|fetch/i.test(msg) ? `Il consulente non ha risposto (${msg}). Controlla su Supabase che la funzione "consulente" sia pubblicata con Verify JWT disattivato; se lo è, l'analisi ha impiegato troppo: riprova`
+        : `${msg}${codice ? ` (codice ${codice})` : ""}`);
     }
     if (data?.errore) throw new Error(data.errore);
     return data;
