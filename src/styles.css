@@ -3182,3 +3182,31 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
   .finestra-scheda .scheda-piede .invia-preventivo { position: relative; }
   .finestra-scheda .scheda-piede .invia-preventivo .stato-invio { position: absolute; bottom: calc(100% + 6px); left: 0; white-space: nowrap; background: #fff; padding: 3px 8px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
 }
+
+/* Consulente IA */
+.pagina-consulente { max-width: 1100px; display: flex; flex-direction: column; gap: 10px; padding-bottom: 30px; }
+.cns-barra { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 10px; padding: 12px 14px; }
+.cns-barra p { flex: 1 1 380px; margin: 0; }
+.cns-barra .btn { display: inline-flex; align-items: center; gap: 6px; }
+.cns-stato { display: flex; align-items: center; gap: 8px; color: #1d5c6b; font-weight: 600; }
+.cns-rotella { width: 16px; height: 16px; border: 3px solid #cfe3e7; border-top-color: #1d7f91; border-radius: 50%; animation: cns-gira 0.9s linear infinite; }
+@keyframes cns-gira { to { transform: rotate(360deg); } }
+.cns-sintesi { background: linear-gradient(135deg, #123b45, #1d6b7a); color: #fff; border-radius: 12px; padding: 14px 16px; font-size: 15px; line-height: 1.5; }
+.cns-titolo { display: flex; align-items: center; gap: 8px; font-size: 17px; margin: 10px 0 0; color: #123b45; }
+.cns-schede { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.cns-scheda { background: #fff; border: 1px solid var(--bordo, #dde2e6); border-left: 5px solid #90a4ae; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.cns-scheda p { margin: 0; font-size: 14px; line-height: 1.45; }
+.cns-scheda.rossa, .cns-scheda.alta { border-left-color: #d9534f; }
+.cns-scheda.media { border-left-color: #f0a020; }
+.cns-scheda.bassa { border-left-color: #4caf50; }
+.cns-azione { color: #1d5c6b; font-weight: 600; }
+.cns-risparmio, .cns-prio { align-self: flex-start; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: #fdeceb; color: #b0302a; }
+.cns-prio.media { background: #fff3dc; color: #9a6100; }
+.cns-prio.bassa { background: #e8f5e9; color: #2e7d32; }
+.cns-elenco { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.cns-chat { display: flex; flex-direction: column; gap: 6px; }
+.cns-domanda { align-self: flex-end; background: #e3f2f5; border-radius: 12px 12px 2px 12px; padding: 8px 12px; margin: 0; max-width: 80%; }
+.cns-risposta { background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 12px 12px 12px 2px; padding: 10px 12px; white-space: pre-wrap; line-height: 1.5; max-width: 90%; }
+.cns-chiedi { display: flex; gap: 8px; align-items: stretch; }
+.cns-chiedi textarea { flex: 1; resize: vertical; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--bordo, #cfd4da); }
+.cns-chiedi .btn { display: inline-flex; align-items: center; gap: 6px; }
