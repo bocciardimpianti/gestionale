@@ -163,15 +163,28 @@ export default function Consulente() {
   const [inCorso, setInCorso] = useState(false);
 
   const chiama = async (body: Record<string, unknown>) => {
-    const { data, error } = await supabase.functions.invoke("consulente", { body });
+    const inizio = Date.now();
+    const { data: grezzi, error } = await supabase.functions.invoke("consulente", { body });
     if (error) {
       let msg = error.message;
       try { msg = (await (error as { context?: Response }).context?.json())?.errore ?? msg; } catch { /* niente */ }
       const codice = (error as { context?: Response }).context?.status;
-      throw new Error(codice === 404 || /not found/i.test(msg) ? "Su Supabase manca la funzione \"consulente\": pubblicala (Edge Functions) con questo nome, tutto minuscolo"
-        : /Failed to send|fetch/i.test(msg) ? `Il consulente non ha risposto (${msg}). Controlla su Supabase che la funzione "consulente" sia pubblicata con Verify JWT disattivato; se lo è, l'analisi ha impiegato troppo: riprova`
-        : `${msg}${codice ? ` (codice ${codice})` : ""}`);
+      if (codice === 404 || /not found/i.test(msg)) throw new Error("Su Supabase manca la funzione \"consulente\": pubblicala (Edge Functions) con questo nome, tutto minuscolo");
+      if (/Failed to send|fetch/i.test(msg)) {
+        const secondi = Math.round((Date.now() - inizio) / 1000);
+        // La funzione risponde? (una richiesta vuota torna subito con "Riepilogo vuoto")
+        const prova = await supabase.functions.invoke("consulente", { body: {} });
+        const ctx = (prova.error as { context?: Response } | null)?.context;
+        let rispProva = "";
+        try { rispProva = (await ctx?.json())?.errore ?? ""; } catch { /* niente */ }
+        if (/Riepilogo vuoto/.test(rispProva)) throw new Error(`La funzione "consulente" c'è, ma l'analisi si è interrotta dopo ${secondi} secondi. Su Supabase ripubblica la funzione con l'ultimo codice che ti ho mandato (tiene aperta la richiesta mentre Claude ragiona) e riprova.`);
+        if (rispProva) throw new Error(rispProva);
+        throw new Error(`Il gestionale non riesce a raggiungere la funzione "consulente" (${msg}, dopo ${secondi} s). Su Supabase controlla che sia pubblicata con questo nome e con Verify JWT disattivato.`);
+      }
+      throw new Error(`${msg}${codice ? ` (codice ${codice})` : ""}`);
     }
+    // L'analisi arriva come testo (spazi di attesa + JSON finale)
+    const data = typeof grezzi === "string" ? JSON.parse(grezzi.trim() || "{}") : grezzi;
     if (data?.errore) throw new Error(data.errore);
     return data;
   };

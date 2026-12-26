@@ -112,23 +112,44 @@ Deno.serve(async (req) => {
       return risposta({ risposta: testo });
     }
 
-    const r = await client.beta.messages.create({
-      model: MODELLO,
-      max_tokens: 8000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA_ANALISI } },
-      system: ISTRUZIONI,
-      messages: [{ role: "user", content: `Riepilogo dei numeri dell'azienda:\n${dati}\n\nAnalizzali: dove sto spendendo troppo e cosa posso migliorare per far crescere l'azienda?` }],
+    // Analisi: può durare più di un minuto. La risposta parte subito e manda uno spazio ogni 5 secondi,
+    // così Supabase e il browser non chiudono la richiesta mentre Claude ragiona; alla fine arriva il JSON.
+    const codifica = new TextEncoder();
+    const flusso = new ReadableStream({
+      async start(ctrl) {
+        const battito = setInterval(() => { try { ctrl.enqueue(codifica.encode(" ")); } catch { /* chiuso */ } }, 5000);
+        let esito: unknown;
+        try {
+          const r = await client.beta.messages.create({
+            model: MODELLO,
+            max_tokens: 8000,
+            betas: ["server-side-fallback-2026-07-01"],
+            fallbacks: "default",
+            output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA_ANALISI } },
+            system: ISTRUZIONI,
+            messages: [{ role: "user", content: `Riepilogo dei numeri dell'azienda:\n${dati}\n\nAnalizzali: dove sto spendendo troppo e cosa posso migliorare per far crescere l'azienda?` }],
+          });
+          const blocco = r.content.find((b) => b.type === "text");
+          esito = r.stop_reason === "refusal" ? { errore: "Il consulente non ha potuto fare l'analisi" }
+            : !blocco || blocco.type !== "text" ? { errore: "Risposta vuota dal consulente" }
+            : { analisi: JSON.parse(blocco.text) };
+        } catch (e) {
+          esito = { errore: messaggioErrore(e) };
+        }
+        clearInterval(battito);
+        ctrl.enqueue(codifica.encode(JSON.stringify(esito)));
+        ctrl.close();
+      },
     });
-    if (r.stop_reason === "refusal") return risposta({ errore: "Il consulente non ha potuto fare l'analisi" }, 422);
-    const blocco = r.content.find((b) => b.type === "text");
-    if (!blocco || blocco.type !== "text") return risposta({ errore: "Risposta vuota dal consulente" }, 502);
-    return risposta({ analisi: JSON.parse(blocco.text) });
+    return new Response(flusso, { headers: { ...cors, "Content-Type": "text/plain; charset=utf-8" } });
   } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) return risposta({ errore: "Chiave Anthropic non valida: controlla il segreto ANTHROPIC_API_KEY" }, 500);
-    if (e instanceof Anthropic.RateLimitError) return risposta({ errore: "Troppe richieste al consulente, riprova tra poco" }, 429);
-    if (e instanceof Anthropic.APIError) return risposta({ errore: `Errore del consulente (${e.status}): ${e.message}` }, 502);
-    return risposta({ errore: (e as Error).message }, 500);
+    return risposta({ errore: messaggioErrore(e) }, 500);
   }
 });
+
+function messaggioErrore(e: unknown) {
+  if (e instanceof Anthropic.AuthenticationError) return "Chiave Anthropic non valida: controlla il segreto ANTHROPIC_API_KEY";
+  if (e instanceof Anthropic.RateLimitError) return "Troppe richieste al consulente, riprova tra poco";
+  if (e instanceof Anthropic.APIError) return `Errore del consulente (${e.status}): ${e.message}`;
+  return (e as Error).message;
+}
