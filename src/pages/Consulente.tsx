@@ -2,8 +2,7 @@ import { useState } from "react";
 import { Lightbulb, MessageCircleQuestion, RefreshCw, Send, Sparkles, TrendingDown, TrendingUp, TriangleAlert, ThumbsUp } from "lucide-react";
 import { supabase } from "../supabase";
 import { usePreferenza } from "../preferenze";
-import Budget from "../components/Budget";
-import MeseTipo from "../components/MeseTipo";
+import Pronostico from "../components/Pronostico";
 import Andamenti, { calcolaPrevisione, haModifiche, NESSUNA_MODIFICA, PARAMETRI_BASE, type Mese, type Modifiche, type Parametri } from "../components/Andamenti";
 
 // Domande pronte: con i parametri che si possono cambiare; il testo va al consulente con i numeri
@@ -11,8 +10,8 @@ import Andamenti, { calcolaPrevisione, haModifiche, NESSUNA_MODIFICA, PARAMETRI_
 type Domanda = { id: string; icona: string; titolo: string; par: { k: string; et: string; def: number }[]; testo: (v: Record<string, number>) => string;
   voce: (v: Record<string, number>) => string; effetto?: (v: Record<string, number>, r: Record<string, unknown>) => Partial<Modifiche> };
 const DOMANDE: Domanda[] = [
-  { id: "budget", icona: "📊", titolo: "Il mio budget sta in piedi?", par: [], voce: () => "controlla se il mio budget sta in piedi",
-    testo: () => "Guarda il mio pronostico (pronostico_mese_tipo: il mese tipo applicato all'anno) e, se c'è, il budget dettagliato (budget), e confrontali con lo storico e la previsione del gestionale. Sta in piedi? Quali voci sono troppo ottimiste o mancano (tasse, ferie, mezzi, imprevisti)? I dipendenti rendono più di quanto costano? Dimmi cosa correggere e cosa fare per arrivare al risultato." },
+  { id: "budget", icona: "📊", titolo: "Il mio pronostico sta in piedi?", par: [], voce: () => "controlla se il mio budget sta in piedi",
+    testo: () => "Guarda il mio pronostico (pronostico_del_titolare: entrate e uscite di un mese, voce per voce) e confrontalo con lo storico e la previsione del gestionale. Sta in piedi? Quali voci sono troppo ottimiste o mancano (tasse, ferie, mezzi, imprevisti)? I dipendenti rendono più di quanto costano? Dimmi cosa correggere e cosa fare per arrivare al risultato." },
   { id: "previsione", icona: "🔮", titolo: "Come andrà il prossimo anno?", par: [], voce: () => "valuta i mesi deboli e i rischi del prossimo anno",
     testo: () => "Guarda lo storico mese per mese e la previsione calcolata con i miei parametri (previsione_calcolata). Come andrà il prossimo anno? Dimmi in modo molto chiaro: il risultato previsto, i mesi deboli, i 3 rischi più grossi e le 3 cose da fare subito per migliorarlo." },
   { id: "tariffa", icona: "💶", titolo: "Se alzo la tariffa oraria…", par: [{ k: "euro", et: "di € all'ora", def: 5 }], voce: (v) => `alzo la tariffa oraria di ${v.euro} € all'ora`, effetto: (v) => ({ tariffa: v.euro }),
@@ -233,9 +232,7 @@ export default function Consulente() {
     return { tariffa: m.tariffa + (e.tariffa ?? 0), taglio: m.taglio + (e.taglio ?? 0), sconto: m.sconto + (e.sconto ?? 0), extraFatturato: m.extraFatturato + (e.extraFatturato ?? 0) };
   }, NESSUNA_MODIFICA);
   const [scheda, setScheda] = usePreferenza<{ quale: "andamenti" | "budget" }>("consulente_scheda", { quale: "andamenti" });
-  const [budget, setBudget] = useState<Record<string, unknown> | null>(null);
-  const [meseTipo, setMeseTipo] = useState<Record<string, unknown> | null>(null);
-  const [dettagliato, setDettagliato] = useState(false);
+  const [pronostico, setPronostico] = useState<Record<string, unknown> | null>(null);
   const storico = salvata.riepilogo?.storico_mensile_36_mesi as Record<string, Mese> | undefined;
 
   const chiama = async (body: Record<string, unknown>) => {
@@ -319,7 +316,7 @@ export default function Consulente() {
           totali_previsti_con_lo_scenario: pr.totalePrevisto } : {}),
         mesi_previsti: pr.previsti,
       };
-      const { risposta } = await chiama({ riepilogo: { ...riepilogo, previsione_calcolata, ...(budget ? { budget } : {}), ...(meseTipo ? { pronostico_mese_tipo: meseTipo } : {}) }, analisi: salvata.analisi, domanda: d });
+      const { risposta } = await chiama({ riepilogo: { ...riepilogo, previsione_calcolata, ...(pronostico ? { pronostico_del_titolare: pronostico } : {}) }, analisi: salvata.analisi, domanda: d });
       setChat((c) => [...c, { d: titolo ?? d, r: String(risposta ?? "") }]);
       if (!testo) setDomanda("");
       setTimeout(() => document.querySelector(".cns-chat:last-of-type")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
@@ -343,14 +340,14 @@ export default function Consulente() {
       {errore && <p className="errore">{errore}</p>}
       <div className="cns-schede-testa">
         <button type="button" className={scheda.quale === "andamenti" ? "attivo" : ""} onClick={() => setScheda({ quale: "andamenti" })}><TrendingUp size={16} /> Andamenti e previsione</button>
-        <button type="button" className={scheda.quale === "budget" ? "attivo" : ""} onClick={() => setScheda({ quale: "budget" })}>📊 Pronostico: il mio mese tipo</button>
+        <button type="button" className={scheda.quale === "budget" ? "attivo" : ""} onClick={() => setScheda({ quale: "budget" })}>📊 Pronostico passo passo</button>
       </div>
       <div style={{ display: scheda.quale === "budget" ? "block" : "none" }}>
-        <MeseTipo storico={storico} onRiassunto={setMeseTipo} />
-        <button type="button" className="link mt-avanzato" onClick={() => setDettagliato(!dettagliato)}>
-          {dettagliato ? "Nascondi il budget dettagliato" : "Budget dettagliato mese per mese (per chi vuole entrare nel dettaglio) ›"}
-        </button>
-        {dettagliato && <Budget riepilogo={salvata.riepilogo} parametri={parametri} onRiassunto={setBudget} />}
+        <Pronostico storico={storico} onRiassunto={setPronostico} onChiedi={() => {
+          const q = DOMANDE.find((x) => x.id === "budget")!;
+          setScheda({ quale: "andamenti" });
+          chiedi(q.testo({}), `${q.icona} ${q.titolo}`);
+        }} />
       </div>
       {scheda.quale === "budget" ? null : storico ? (
         <>

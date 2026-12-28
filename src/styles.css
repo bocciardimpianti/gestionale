@@ -3522,3 +3522,59 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
   .mt-riga .mt-nome { flex: 1 1 100%; }
   .mt-risultato { gap: 8px; padding: 12px; }
 }
+/* Pronostico passo passo */
+.pp-card { background: #fff; border: 1px solid var(--bordo, #dde2e6); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.pp-card h2 { margin: 0; font-size: 22px; color: #16343c; }
+.pp-card h3 { margin: 0; font-size: 16px; color: #16343c; }
+.pp-inizio { max-width: 640px; margin: 14px auto; text-align: center; align-items: center; font-size: 16px; }
+.pp-inizio p { margin: 0; }
+.pp-passo { max-width: 680px; margin: 12px auto; display: flex; flex-direction: column; gap: 10px; }
+.pp-progresso-testo { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; color: #5b6b73; margin-bottom: 4px; }
+.pp-progresso-barra { height: 8px; background: #e3eaed; border-radius: 4px; overflow: hidden; }
+.pp-progresso-barra i { display: block; height: 100%; background: #1d7f91; border-radius: 4px; transition: width .3s; }
+.pp-icona { font-size: 40px; line-height: 1; }
+.pp-domanda { font-size: 18px; margin: 0; color: #24363c; }
+.pp-importo { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.pp-euro { display: flex; align-items: center; gap: 6px; font-size: 22px; font-weight: 700; color: #5b6b73; }
+.pp-euro input, .pp-ore input { height: 52px; width: 180px; font-size: 24px; font-weight: 700; text-align: right; border: 2px solid #9cc9d2; border-radius: 10px; padding: 0 12px; color: #16343c; }
+.pp-euro input:focus, .pp-ore input:focus { outline: none; border-color: #1d7f91; box-shadow: 0 0 0 3px #d4ecf0; }
+.pp-freq { display: inline-flex; border: 1px solid var(--bordo, #dde2e6); border-radius: 20px; overflow: hidden; }
+.pp-freq button { border: 0; background: #fff; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; color: #34474f; }
+.pp-freq button.attivo { background: #16343c; color: #fff; font-weight: 600; }
+.pp-suggerito { align-self: flex-start; border: 1px dashed #1d7f91; background: #f2fafb; border-radius: 10px; padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; color: #16343c; }
+.pp-ore { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; font-size: 22px; }
+.pp-ore label { display: flex; flex-direction: column; font-size: 13px; color: #5b6b73; gap: 3px; }
+.pp-ore input { width: 130px; }
+.pp-ore > span { padding-bottom: 12px; color: #5b6b73; }
+.pp-ore > b { padding-bottom: 12px; color: #1d7f91; }
+.pp-pieno { flex-basis: 100%; margin: 0; }
+.pp-elenco { display: flex; flex-direction: column; gap: 8px; }
+.pp-voce { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #eef1f3; padding-bottom: 8px; }
+.pp-voce-nome { flex: 1 1 200px; height: 40px; border: 1px solid var(--bordo, #dde2e6); border-radius: 8px; padding: 0 10px; font-size: 16px; }
+.pp-voce .pp-euro input { height: 40px; width: 120px; font-size: 17px; }
+.pp-voce .pp-euro { font-size: 16px; }
+.pp-aggiungi { display: flex; gap: 8px; }
+.pp-aggiungi input { flex: 1; height: 42px; border: 1px solid var(--bordo, #dde2e6); border-radius: 8px; padding: 0 10px; font-size: 16px; }
+.pp-aggiungi .btn, .pp-piu, .pp-piede .btn { display: inline-flex; gap: 6px; align-items: center; }
+.pp-piu { align-self: flex-start; }
+.pp-piede { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 8px; padding-top: 12px; border-top: 1px solid #eef1f3; }
+.pp-avanti { height: 46px; padding: 0 22px; font-size: 16px; display: inline-flex; gap: 6px; align-items: center; }
+.pp-salti { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; align-items: center; }
+.pp-salti button { width: 34px; height: 34px; border: 1px solid var(--bordo, #dde2e6); background: #fff; border-radius: 50%; cursor: pointer; font-size: 16px; }
+.pp-salti button.attivo { border-color: #1d7f91; box-shadow: 0 0 0 2px #d4ecf0; }
+.pp-prospetto { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.pp-anno { flex-basis: 100%; margin: 4px 0 0; font-size: 16px; }
+.pp-anno b { font-size: 18px !important; }
+.pp-cento { display: flex; height: 40px; border-radius: 8px; overflow: hidden; gap: 2px; }
+.pp-cento div { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 13px; min-width: 2px; }
+.pp-cento-legenda { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; }
+.pp-cento-legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.pp-tabella td small { color: #6b7a82; }
+.pp-tabella tr.pp-sez td { background: #f4f7f8; font-weight: 700; color: #16343c; text-align: left; }
+.pp-tabella tr.pp-resta td { font-size: 16px; color: #1e8e3e; }
+.pp-tabella tr.pp-resta.rosso td { color: #c0392b; }
+.pp-modifica { background: none; border: 0; color: #1d7f91; cursor: pointer; padding: 4px; }
+.pp-ora { margin: 0; } .pp-ora .verde { color: #1e8e3e; font-weight: 700; } .pp-ora .rosso { color: #c0392b; font-weight: 700; }
+@media (max-width: 600px) { .pp-card { padding: 14px; } .pp-euro input, .pp-ore input { width: 140px; } .pp-avanti { flex: 1; justify-content: center; } }
+.pp-tabella td:first-child { white-space: normal; }
+@media (max-width: 600px) { .pp-tabella { font-size: 13px; } .pp-tabella th, .pp-tabella td { padding: 6px 5px; } .pp-tabella td small { display: block; } }
