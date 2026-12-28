@@ -1,7 +1,33 @@
 import { useState } from "react";
-import { Lightbulb, RefreshCw, Send, Sparkles, TrendingDown, TriangleAlert, ThumbsUp } from "lucide-react";
+import { Lightbulb, MessageCircleQuestion, RefreshCw, Send, Sparkles, TrendingDown, TrendingUp, TriangleAlert, ThumbsUp } from "lucide-react";
 import { supabase } from "../supabase";
 import { usePreferenza } from "../preferenze";
+import Andamenti, { calcolaPrevisione, PARAMETRI_BASE, type Mese, type Parametri } from "../components/Andamenti";
+
+// Domande pronte: con i parametri che si possono cambiare; il testo va al consulente con i numeri
+type Domanda = { id: string; icona: string; titolo: string; par: { k: string; et: string; def: number }[]; testo: (v: Record<string, number>) => string };
+const DOMANDE: Domanda[] = [
+  { id: "previsione", icona: "🔮", titolo: "Come andrà il prossimo anno?", par: [],
+    testo: () => "Guarda lo storico mese per mese e la previsione calcolata con i miei parametri (previsione_calcolata). Come andrà il prossimo anno? Dimmi in modo molto chiaro: il risultato previsto, i mesi deboli, i 3 rischi più grossi e le 3 cose da fare subito per migliorarlo." },
+  { id: "tariffa", icona: "💶", titolo: "Se alzo la tariffa oraria…", par: [{ k: "euro", et: "di € all'ora", def: 5 }],
+    testo: (v) => `Se aumento la tariffa oraria di ${v.euro} € all'ora, quanto fatturo in più in un anno con le ore degli ultimi 12 mesi? Quanto rischio di perdere in clienti? Conviene? Fammi il conto.` },
+  { id: "obiettivo", icona: "🎯", titolo: "Voglio arrivare a un obiettivo", par: [{ k: "euro", et: "€ che restano all'anno", def: 50000 }],
+    testo: (v) => `Voglio che in un anno restino ${v.euro.toLocaleString("it-IT")} € (fatturato meno acquisti e spese). Quanto devo fatturare? Quante ore in più o quanto aumento dei prezzi serve? Dammi un piano semplice, con il fatturato da fare ogni mese.` },
+  { id: "risparmio", icona: "✂️", titolo: "Dove taglio le spese?", par: [{ k: "euro", et: "€ da risparmiare all'anno", def: 5000 }],
+    testo: (v) => `Voglio risparmiare ${v.euro.toLocaleString("it-IT")} € all'anno. Su quali spese aziendali e acquisti posso tagliare, voce per voce, con quanto si risparmia su ognuna?` },
+  { id: "clienti", icona: "📉", titolo: "Quali clienti stanno calando?", par: [],
+    testo: () => "Guarda clienti_in_calo e clienti_principali: quali clienti lavorano meno con noi rispetto all'anno prima? Chi devo richiamare per primo e cosa gli propongo (manutenzioni, contratti, controlli)?" },
+  { id: "tecnici", icona: "👷", titolo: "Come vanno i tecnici?", par: [{ k: "euro", et: "costo di un'ora (€)", def: 30 }],
+    testo: (v) => `Per ogni tecnico: ore, interventi e fatturato per ora. Con un costo di ${v.euro} € per ora, chi rende di più e chi di meno? Dove si perdono ore non fatturate e cosa faccio?` },
+  { id: "fornitori", icona: "🏭", titolo: "Quali fornitori rinegoziare?", par: [{ k: "perc", et: "% di sconto da chiedere", def: 5 }],
+    testo: (v) => `Se chiedo il ${v.perc}% di sconto ai fornitori da cui compro di più, quanto risparmio in un anno su ognuno? Con chi parto e come lo chiedo?` },
+  { id: "ricarichi", icona: "📦", titolo: "Dove alzo i ricarichi?", par: [{ k: "perc", et: "% di ricarico minimo", def: 30 }],
+    testo: (v) => `Voglio un ricarico minimo del ${v.perc}% sui materiali. Quali materiali vendo sotto questa soglia e quanto guadagnerei in più in un anno portandoli al ${v.perc}%?` },
+  { id: "mesi", icona: "📅", titolo: "Mesi deboli: come li riempio?", par: [],
+    testo: () => "Guarda lo storico mese per mese degli ultimi anni: quali sono i mesi deboli e quelli forti? Cosa posso proporre e quando (manutenzioni caldaie, climatizzatori, fotovoltaico, contratti) per riempire i mesi deboli?" },
+  { id: "crediti", icona: "📬", titolo: "Chi devo sollecitare?", par: [],
+    testo: () => "Guarda i crediti da incassare: quanto c'è da incassare, quanto è vecchio di più di 90 giorni e quali clienti devo sollecitare per primi? Come imposto i pagamenti per non avere più crediti vecchi?" },
+];
 
 // Consulente IA (solo titolari): il gestionale raccoglie i numeri degli ultimi 12 mesi (e dei 12 prima, per il confronto)
 // e Claude (funzione server "consulente") dice dove si spende troppo e cosa migliorare. Si possono fare domande.
@@ -48,8 +74,10 @@ async function raccogliNumeri(costoOra: number | null) {
   const oggi = new Date();
   const dal = new Date(oggi); dal.setFullYear(dal.getFullYear() - 1);
   const dalPrima = new Date(oggi); dalPrima.setFullYear(dalPrima.getFullYear() - 2);
-  const [D, P] = [iso(dal), iso(dalPrima)];
+  const dalTre = new Date(oggi); dalTre.setFullYear(dalTre.getFullYear() - 3); dalTre.setDate(1);
+  const [D, P, P3] = [iso(dal), iso(dalPrima), iso(dalTre)];
   const nell = (d: unknown) => String(d ?? "") >= D;
+  const nelPrima = (d: unknown) => String(d ?? "") >= P && String(d ?? "") < D;
 
   type Spesa = { data: string; tipo: string; descrizione: string | null; importo: number };
   type Ddt = { data: string; totale: number; iva_totale: number; fornitore: { nome: string } | null };
@@ -57,12 +85,21 @@ async function raccogliNumeri(costoOra: number | null) {
   type Riga = { rapporto_id: number; descrizione: string | null; quantita: number | null; prezzo: number | null; totale: number | null };
   type Prev = { data: string; stato: string | null; prezzo_scontato: number | null; imponibile: number | null; totale: number | null };
 
-  const [spese, ddt, rapporti, preventivi] = await Promise.all([
-    tutte<Spesa>((a, b) => supabase.from("spese_aziendali").select("data, tipo, descrizione, importo").is("eliminato_il", null).gte("data", P).range(a, b)).catch(() => [] as Spesa[]),
-    tutte<Ddt>((a, b) => supabase.from("ddt_acquisto").select("data, totale, iva_totale, fornitore:fornitori(nome)").is("eliminato_il", null).gte("data", P).range(a, b)),
-    tutte<Rapp>((a, b) => supabase.from("rapporti").select("id, data, imponibile, totale_ore, pagata, data_pagamento, tecnico:tecnici(nome), cliente:clienti(nome)").is("eliminato_il", null).gte("data", P).range(a, b)),
+  const [speseTutte, ddtTutti, rapportiTutti, preventivi] = await Promise.all([
+    tutte<Spesa>((a, b) => supabase.from("spese_aziendali").select("data, tipo, descrizione, importo").is("eliminato_il", null).gte("data", P3).range(a, b)).catch(() => [] as Spesa[]),
+    tutte<Ddt>((a, b) => supabase.from("ddt_acquisto").select("data, totale, iva_totale, fornitore:fornitori(nome)").is("eliminato_il", null).gte("data", P3).range(a, b)),
+    tutte<Rapp>((a, b) => supabase.from("rapporti").select("id, data, imponibile, totale_ore, pagata, data_pagamento, tecnico:tecnici(nome), cliente:clienti(nome)").is("eliminato_il", null).gte("data", P3).range(a, b)),
     tutte<Prev>((a, b) => supabase.from("preventivi").select("data, stato, prezzo_scontato, imponibile, totale").is("eliminato_il", null).gte("data", D).range(a, b)),
   ]);
+  const nettoDdt = (d: Ddt) => n(d.totale) - n(d.iva_totale);
+  // Storico mese per mese (fino a 36 mesi) per gli andamenti e la previsione
+  const storico: Record<string, { fatturato: number; acquisti: number; spese: number; ore: number; interventi: number }> = {};
+  const st = (m: string) => (storico[m] ??= { fatturato: 0, acquisti: 0, spese: 0, ore: 0, interventi: 0 });
+  for (const r of rapportiTutti) { const x = st(mese(r.data)); x.fatturato += n(r.imponibile); x.ore += n(r.totale_ore); x.interventi++; }
+  for (const d of ddtTutti) st(mese(d.data)).acquisti += nettoDdt(d);
+  for (const sp of speseTutte) st(mese(sp.data)).spese += n(sp.importo);
+  for (const x of Object.values(storico)) { x.fatturato = r2(x.fatturato); x.acquisti = r2(x.acquisti); x.spese = r2(x.spese); x.ore = r2(x.ore); }
+  const [spese, ddt, rapporti] = [speseTutte.filter((x) => x.data >= P), ddtTutti.filter((x) => x.data >= P), rapportiTutti.filter((x) => x.data >= P)];
   const rappAnno = rapporti.filter((r) => nell(r.data));
   // Righe dei rapportini dell'anno: costo d'acquisto e venduto dei materiali
   const righe: Riga[] = [];
@@ -94,7 +131,7 @@ async function raccogliNumeri(costoOra: number | null) {
     .map(([k, x]) => ({ materiale: k, costo: r2(x.costo), venduto: r2(x.venduto), ricarico_percento: Math.round((x.venduto / x.costo - 1) * 1000) / 10, volte: x.volte }));
 
   const anno = <T extends { data: string }>(l: T[]) => l.filter((x) => nell(x.data));
-  const prima = <T extends { data: string }>(l: T[]) => l.filter((x) => !nell(x.data));
+  const prima = <T extends { data: string }>(l: T[]) => l.filter((x) => nelPrima(x.data));
   const netto = (d: Ddt) => n(d.totale) - n(d.iva_totale);
   const fatturato = (l: Rapp[]) => r2(l.reduce((t, r) => t + n(r.imponibile), 0));
   const ore = (l: Rapp[]) => r2(l.reduce((t, r) => t + n(r.totale_ore), 0));
@@ -142,8 +179,19 @@ async function raccogliNumeri(costoOra: number | null) {
       ricarico_medio_percento: costo ? Math.round((vendutoConCosto / costo - 1) * 1000) / 10 : null,
       venduti_con_ricarico_sotto_15_percento: ricaricoBasso,
     },
-    clienti_principali: somme(rappAnno, (r) => r.cliente?.nome ?? "", (r) => n(r.imponibile)).slice(0, 12)
-      .map(([cliente, fatturato]) => ({ cliente, fatturato })),
+    clienti_principali: (() => {
+      const primaC = new Map(somme(prima(rapporti), (r) => r.cliente?.nome ?? "", (r) => n(r.imponibile)));
+      return somme(rappAnno, (r) => r.cliente?.nome ?? "", (r) => n(r.imponibile)).slice(0, 20)
+        .map(([cliente, fatturato]) => ({ cliente, fatturato, anno_prima: primaC.get(cliente) ?? 0 }));
+    })(),
+    clienti_in_calo: (() => {
+      const oraC = new Map(somme(rappAnno, (r) => r.cliente?.nome ?? "", (r) => n(r.imponibile)));
+      return somme(prima(rapporti), (r) => r.cliente?.nome ?? "", (r) => n(r.imponibile))
+        .map(([cliente, anno_prima]) => ({ cliente, anno_prima, ultimi_12_mesi: oraC.get(cliente) ?? 0 }))
+        .filter((c) => c.anno_prima >= 300 && c.ultimi_12_mesi < c.anno_prima * 0.6)
+        .sort((a, b) => (b.anno_prima - b.ultimi_12_mesi) - (a.anno_prima - a.ultimi_12_mesi)).slice(0, 15);
+    })(),
+    storico_mensile_36_mesi: Object.fromEntries(Object.entries(storico).sort(([a], [b]) => a.localeCompare(b))),
     clienti_totali_serviti: new Set(rappAnno.map((r) => r.cliente?.nome)).size,
     preventivi_12_mesi: somme(preventivi, (p) => p.stato ?? "senza stato", () => 1).map(([stato, numero]) => ({
       stato, numero, valore_senza_iva: r2(preventivi.filter((p) => (p.stato ?? "senza stato") === stato).reduce((t, p) => t + valPrev(p), 0)),
@@ -164,6 +212,10 @@ export default function Consulente() {
   const [domanda, setDomanda] = useState("");
   const [chat, setChat] = useState<{ d: string; r: string }[]>([]);
   const [inCorso, setInCorso] = useState(false);
+  const [parametri, setParametri] = usePreferenza<Parametri>("consulente_parametri", PARAMETRI_BASE);
+  const [valoriDomande, setValoriDomande] = usePreferenza<Record<string, Record<string, number>>>("consulente_domande", {});
+  const [aperta, setAperta] = useState<string | null>(null);
+  const storico = salvata.riepilogo?.storico_mensile_36_mesi as Record<string, Mese> | undefined;
 
   const chiama = async (body: Record<string, unknown>) => {
     const inizio = Date.now();
@@ -216,14 +268,37 @@ export default function Consulente() {
     } catch (e) { setErrore((e as Error).message); setStato(""); }
     setInCorso(false);
   };
-  const chiedi = async () => {
-    const d = domanda.trim();
-    if (!d || !salvata.riepilogo) return;
+  const aggiornaNumeri = async () => {
+    setErrore(""); setInCorso(true); setStato("Raccolgo i numeri degli ultimi anni…");
+    try {
+      const riepilogo = await raccogliNumeri(costoOra.euro);
+      setSalvata((x) => ({ ...x, riepilogo }));
+      setStato(""); setInCorso(false);
+      return riepilogo;
+    } catch (e) { setErrore((e as Error).message); setStato(""); setInCorso(false); return null; }
+  };
+  const chiedi = async (testo?: string, titolo?: string) => {
+    const d = (testo ?? domanda).trim();
+    if (!d) return;
+    // Servono i numeri con lo storico mese per mese (le analisi vecchie non ce l'hanno)
+    let riepilogo = salvata.riepilogo;
+    if (!riepilogo?.storico_mensile_36_mesi) riepilogo = await aggiornaNumeri();
+    if (!riepilogo) return;
     setErrore(""); setInCorso(true); setStato("Il consulente sta rispondendo…");
     try {
-      const { risposta } = await chiama({ riepilogo: salvata.riepilogo, analisi: salvata.analisi, domanda: d });
-      setChat((c) => [...c, { d, r: String(risposta ?? "") }]);
-      setDomanda("");
+      const st = riepilogo.storico_mensile_36_mesi as Record<string, Mese>;
+      const pr = calcolaPrevisione(st, parametri);
+      const previsione_calcolata = {
+        parametri_del_titolare: { crescita_lavoro_percento: pr.crescita, aumento_miei_prezzi_percento: parametri.prezzi, aumento_prezzi_fornitori_percento: parametri.fornitori, aumento_spese_fisse_percento: parametri.fisse },
+        tendenza_ultimo_anno_percento: pr.tendenza,
+        metodo: "Ogni mese futuro = stesso mese dell'ultimo anno × crescita del lavoro × aumenti di prezzo",
+        totali_12_mesi_prima: pr.totalePrecedenti, totali_ultimi_12_mesi: pr.totaleUltimi, totali_previsti_prossimi_12_mesi: pr.totalePrevisto,
+        mesi_previsti: pr.previsti,
+      };
+      const { risposta } = await chiama({ riepilogo: { ...riepilogo, previsione_calcolata }, analisi: salvata.analisi, domanda: d });
+      setChat((c) => [...c, { d: titolo ?? d, r: String(risposta ?? "") }]);
+      if (!testo) setDomanda("");
+      setTimeout(() => document.querySelector(".cns-chat:last-of-type")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
     } catch (e) { setErrore((e as Error).message); }
     setStato(""); setInCorso(false);
   };
@@ -234,15 +309,63 @@ export default function Consulente() {
     <div className="pagina-consulente">
       <div className="testata"><h1><span className="icona-titolo"><Sparkles size={20} /></span>Consulente IA</h1></div>
       <div className="cns-barra">
-        <p className="piccolo">Il consulente guarda i numeri degli ultimi 12 mesi (spese aziendali, acquisti dai fornitori, rapportini, ore dei tecnici, ricarichi sui materiali, preventivi, crediti) e ti dice dove spendi troppo e cosa migliorare. Più dati sono nel gestionale, più i consigli sono precisi.</p>
+        <p className="piccolo">Andamenti mese per mese degli ultimi anni, previsione del prossimo anno con i tuoi parametri e domande pronte al consulente. L'analisi completa guarda gli ultimi 12 mesi e ti dice dove spendi troppo e cosa migliorare.</p>
+        <button type="button" className="btn grigio" disabled={inCorso} onClick={aggiornaNumeri}><RefreshCw size={16} /> Aggiorna i numeri</button>
         <button type="button" className="btn blu" disabled={inCorso} onClick={analizza}>
           {a ? <><RefreshCw size={16} /> Rifai l'analisi</> : <><Sparkles size={16} /> Analizza la mia azienda</>}
         </button>
       </div>
       {stato && <p className="cns-stato"><span className="cns-rotella" /> {stato}</p>}
       {errore && <p className="errore">{errore}</p>}
+      {storico ? (
+        <>
+          <h2 className="cns-titolo"><TrendingUp size={18} /> Andamenti e previsione</h2>
+          <Andamenti storico={storico} parametri={parametri} onParametri={setParametri} />
+        </>
+      ) : (
+        <p className="cns-invito">📈 Premi <b>Aggiorna i numeri</b> per vedere gli andamenti mese per mese e la previsione del prossimo anno (non usa l'IA, è immediato).</p>
+      )}
+
+      <h2 className="cns-titolo"><MessageCircleQuestion size={18} /> Domande pronte</h2>
+      <p className="piccolo">Scegli una domanda, cambia i numeri se vuoi e premi Chiedi: il consulente risponde con i tuoi dati (e con i parametri della previsione).</p>
+      <div className="cns-domande">
+        {DOMANDE.map((q) => {
+          const v = { ...Object.fromEntries(q.par.map((x) => [x.k, x.def])), ...valoriDomande[q.id] };
+          const aperto = aperta === q.id;
+          return (
+            <div key={q.id} className={`cns-domanda-pronta${aperto ? " aperta" : ""}`}>
+              <button type="button" className="cns-dp-titolo" onClick={() => (q.par.length ? setAperta(aperto ? null : q.id) : chiedi(q.testo(v), `${q.icona} ${q.titolo}`))} disabled={inCorso && !q.par.length}>
+                <span>{q.icona}</span> {q.titolo}
+              </button>
+              {aperto && (
+                <div className="cns-dp-param">
+                  {q.par.map((x) => (
+                    <label key={x.k}><span>{x.et}</span>
+                      <input type="number" value={v[x.k]} onChange={(e) => setValoriDomande((o) => ({ ...o, [q.id]: { ...v, [x.k]: Number(e.target.value) } }))} />
+                    </label>
+                  ))}
+                  <button type="button" className="btn blu" disabled={inCorso} onClick={() => chiedi(q.testo(v), `${q.icona} ${q.titolo} (${q.par.map((x) => `${x.et}: ${v[x.k].toLocaleString("it-IT")}`).join(", ")})`)}>
+                    <Send size={15} /> Chiedi
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {chat.map((c, i) => (
+        <div key={i} className="cns-chat"><p className="cns-domanda">{c.d}</p><div className="cns-risposta">{c.r}</div></div>
+      ))}
+      <div className="cns-chiedi">
+        <textarea rows={2} placeholder="Oppure scrivi tu: es. conviene prendere un altro tecnico? Quale fornitore devo rinegoziare per primo?" value={domanda}
+          onChange={(e) => setDomanda(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); chiedi(); } }} />
+        <button type="button" className="btn blu" disabled={inCorso || !domanda.trim()} onClick={() => chiedi()}><Send size={16} /> Chiedi</button>
+      </div>
+      {stato && chat.length > 0 && <p className="cns-stato"><span className="cns-rotella" /> {stato}</p>}
+
       {a && (
         <>
+          <h2 className="cns-titolo"><Sparkles size={18} /> Analisi completa</h2>
           <p className="piccolo">Analisi del {new Date(salvata.quando!).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })}</p>
           <div className="cns-sintesi">{a.sintesi}</div>
           {a.spese_alte.length > 0 && <>
@@ -276,15 +399,6 @@ export default function Consulente() {
             <ul className="cns-elenco piccolo">{a.da_controllare.map((p, i) => <li key={i}>{p}</li>)}</ul>
           </>}
 
-          <h2 className="cns-titolo"><Send size={18} /> Chiedi al consulente</h2>
-          {chat.map((c, i) => (
-            <div key={i} className="cns-chat"><p className="cns-domanda">{c.d}</p><div className="cns-risposta">{c.r}</div></div>
-          ))}
-          <div className="cns-chiedi">
-            <textarea rows={2} placeholder="Es. conviene alzare la tariffa oraria? Quale fornitore devo rinegoziare per primo?" value={domanda}
-              onChange={(e) => setDomanda(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); chiedi(); } }} />
-            <button type="button" className="btn blu" disabled={inCorso || !domanda.trim()} onClick={chiedi}><Send size={16} /> Chiedi</button>
-          </div>
         </>
       )}
     </div>
