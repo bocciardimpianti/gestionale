@@ -3466,3 +3466,59 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .bg-aggiungi .btn { display: inline-flex; gap: 5px; align-items: center; }
 @media (max-width: 600px) { .bg-mesi-input { grid-template-columns: repeat(3, 1fr); } .bg-totale { text-align: left; } }
 .bg-nota-dip { color: #1e8e3e; font-weight: 600; margin: 0 0 6px; }
+/* Pronostico: mese tipo */
+.mt-pagina { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.mt-spiega { font-size: 15px; margin: 0; }
+.mt-colonne { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+@media (max-width: 900px) { .mt-colonne { grid-template-columns: 1fr; } }
+.mt-box { background: #fff; border: 1px solid var(--bordo, #dde2e6); border-top: 5px solid #1d7f91; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.mt-box.uscite { border-top-color: #e07b39; }
+.mt-box h3 { margin: 0; font-size: 17px; color: #16343c; }
+.mt-box h4 { margin: 6px 0 0; font-size: 14px; color: #5b6b73; }
+.mt-riga { display: flex; gap: 8px; align-items: center; }
+.mt-riga input, .mt-dip input { height: 40px; border: 1px solid var(--bordo, #dde2e6); border-radius: 8px; padding: 0 10px; font-size: 16px; }
+.mt-nome { flex: 1; min-width: 0; }
+.mt-num { text-align: right; }
+.mt-ore { display: flex; gap: 4px; align-items: center; font-size: 13px; color: #5b6b73; white-space: nowrap; }
+.mt-val { min-width: 0; font-size: 14px; color: #1d7f91; white-space: nowrap; }
+.mt-togli { background: none; border: 0; color: #b0b8bd; cursor: pointer; padding: 6px; }
+.mt-togli:hover { color: #c0392b; }
+.mt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mt-chips button { display: inline-flex; gap: 4px; align-items: center; border: 1px dashed #9aa5b1; background: #f7f9fa; border-radius: 16px; padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; color: #34474f; }
+.mt-chips button:hover { background: #eef7f9; border-color: #1d7f91; }
+.mt-tot { margin-top: 4px; padding-top: 8px; border-top: 2px solid #eef1f3; text-align: right; font-size: 16px; }
+.mt-tot b { font-size: 22px; margin-left: 6px; }
+.mt-dip { background: #fbf7f3; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.mt-dip-campi { display: flex; flex-wrap: wrap; gap: 8px; }
+.mt-dip-campi label { display: flex; flex-direction: column; font-size: 11px; color: #5b6b73; gap: 2px; }
+.mt-dip-conto { margin: 0; font-size: 13px; color: #34474f; }
+.mt-dip-conto .verde, .mt-barra-cum { color: #1e8e3e; } .mt-dip-conto .rosso, .mt-barra-cum.rosso { color: #c0392b; }
+.mt-risultato { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px; background: #eaf6ee; border: 2px solid #1e8e3e; border-radius: 14px; padding: 16px; text-align: center; }
+.mt-risultato.rosso { background: #fdecea; border-color: #c0392b; }
+.mt-risultato > div { display: flex; flex-direction: column; }
+.mt-risultato span { font-size: 14px; color: #34474f; }
+.mt-risultato b { font-size: 30px; color: #16343c; }
+.mt-per12 { font-size: 18px; color: #5b6b73; font-weight: 700; }
+.mt-reale { flex-basis: 100%; margin: 0; font-size: 13px; color: #5b6b73; }
+.mt-anno-testa { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.mt-anno-testa label { display: flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }
+.mt-anno-testa label.spento { opacity: .5; }
+.mt-barre { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; }
+.mt-barra { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; }
+.mt-barra-v { font-size: 12px; font-weight: 700; color: #16343c; }
+.mt-barra-c { height: 120px; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.mt-barra-c i { display: block; width: 70%; max-width: 40px; background: #1e8e3e; border-radius: 4px 4px 0 0; min-height: 2px; }
+.mt-barra-c i.neg { background: #c0392b; }
+.mt-barra-m { font-size: 12px; color: #5b6b73; }
+.mt-barra-cum { font-size: 10px; white-space: nowrap; }
+@media (max-width: 600px) { .mt-barre { grid-template-columns: repeat(6, 1fr); row-gap: 14px; } .mt-risultato b { font-size: 24px; } }
+.mt-avanzato { margin: 14px 0 4px; font-size: 14px; }
+.mt-colonne { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 900px) { .mt-colonne { grid-template-columns: minmax(0, 1fr); } }
+.mt-anno-testa label input[type="checkbox"] { width: 20px; height: 20px; flex: none; margin: 0; }
+.mt-anno-testa label { flex-direction: row; }
+@media (max-width: 600px) {
+  .mt-riga { flex-wrap: wrap; }
+  .mt-riga .mt-nome { flex: 1 1 100%; }
+  .mt-risultato { gap: 8px; padding: 12px; }
+}
