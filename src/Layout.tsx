@@ -1,3 +1,4 @@
+import PromemoriaCompiti from "./components/PromemoriaCompiti";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -5,7 +6,7 @@ import {
   LogOut, Menu, MessageCircle, Monitor, Paperclip, PieChart, Puzzle, RefreshCw, Rocket, ScrollText,
   Search, Settings, Smartphone, Star, Type, User, UserRound, Users, Wrench, X, type LucideIcon,
   ChevronDown, MapPin, PackageSearch, PanelLeftClose, PanelLeftOpen, Plus, Snowflake, Zap,
-  FileStack, FolderOpen, ArrowLeftRight, Sparkles,
+  FileStack, FolderOpen, ArrowLeftRight, Sparkles, ListTodo,
 } from "lucide-react";
 import TavolozzaComandi, { type Comando } from "./components/TavolozzaComandi";
 import { ARCHIVI } from "./archivi";
@@ -39,6 +40,7 @@ export const ICONE: Record<string, LucideIcon> = {
   conti_clienti: Banknote,
   confronta_preventivi: ArrowLeftRight,
   consulente: Sparkles,
+  bacheca: ListTodo,
   spese_aziendali: Wallet,
   preventivi_fornitori: FileStack,
   progetti_documenti: FolderOpen,
@@ -51,7 +53,7 @@ export const COLORI_ICONE: Record<string, string> = {
   clienti: "#81c784", fornitori: "#ffb74d", tecnici: "#64b5f6", impianti: "#ce93d8",
   rapporti: "#4dd0e1", agenda: "#f48fb1", preventivi: "#aed581", richieste: "#ff8a65",
   ddt_acquisto: "#b39ddb", materiali: "#ffca28",
-  scadenziario: "#4db6ac", conti_clienti: "#ef9a9a", confronta_preventivi: "#b39ddb", consulente: "#ffd54f", spese_aziendali: "#ffb74d", fgas: "#80deea",
+  scadenziario: "#4db6ac", conti_clienti: "#ef9a9a", confronta_preventivi: "#b39ddb", consulente: "#ffd54f", bacheca: "#ff8a65", spese_aziendali: "#ffb74d", fgas: "#80deea",
   preventivi_fornitori: "#ffab91", progetti_documenti: "#9fa8da",
   "admin/utenti": "#90caf9", "admin/materiali-tecnici": "#ffb300", "admin/chiamata": "#ef5350",
   "admin/impianti-tipo": "#fff176", "admin/registro": "#bcaaa4",
@@ -272,7 +274,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <button title="Nuovo" onClick={() => naviga("/")}><CirclePlus size={26} strokeWidth={1.3} /></button>
           <button title="Aggiorna" onClick={() => location.reload()}><RefreshCw size={24} strokeWidth={1.3} /></button>
           <button title="Aiuto"><CircleHelp size={26} strokeWidth={1.3} /></button>
-          <button title="Messaggi"><MessageCircle size={26} strokeWidth={1.3} /></button>
+          {puo("bacheca", "vedere") ? <PromemoriaCompiti io={profilo?.id ?? ""} /> : <button title="Messaggi"><MessageCircle size={26} strokeWidth={1.3} /></button>}
         </div>
       </header>
 

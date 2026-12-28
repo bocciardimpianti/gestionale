@@ -3,6 +3,8 @@
 // - "richiesta": avvisa il tecnico assegnato, oppure tutti i tecnici se la richiesta non è assegnata
 // - "prova": manda una notifica di prova ai dispositivi di chi la chiede
 // - "conti": clienti appena andati oltre la soglia del conto (Conti Clienti) → avviso agli amministratori, una volta per cliente
+// - "compito": bacheca compiti → avvisa le persone di un compito nuovo, chi l'ha scritto quando è fatto, gli altri di una risposta
+// - "promemoria": ogni 15 minuti (pianificato su Supabase, script 0093) → ricorda i compiti non letti, in scadenza o scaduti
 // - "fgas": impianti arrivati al 20° giorno dall'installazione senza documento F-gas → avviso agli amministratori, una volta
 //
 // Pubblicare con "Verify JWT" disattivato (la verifica dell'utente è fatta qui). Nessun segreto da impostare.
@@ -25,9 +27,12 @@ Deno.serve(async (req) => {
   const chiamante = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
-  const { data: { user: io } } = await chiamante.auth.getUser();
-  if (!io) return risposta({ errore: "Accesso richiesto" }, 401);
+  const corpo = await req.json().catch(() => ({}));
+  const { azione, id } = corpo;
   const servizio = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  // Il promemoria dei compiti parte da solo ogni 15 minuti, senza utente: manda solo gli avvisi già dovuti
+  const { data: { user: io } } = azione === "promemoria" ? { data: { user: null } } : await chiamante.auth.getUser();
+  if (!io && azione !== "promemoria") return risposta({ errore: "Accesso richiesto" }, 401);
 
   // Chiavi di invio: create alla prima richiesta
   let { data: chiavi, error: errChiavi } = await servizio.from("chiavi_notifiche").select("pubblica, privata").eq("id", 1).maybeSingle();
@@ -40,7 +45,6 @@ Deno.serve(async (req) => {
   }
   webpush.setVapidDetails(SITO, chiavi!.pubblica, chiavi!.privata);
 
-  const { azione, id } = await req.json().catch(() => ({}));
 
   // Invio a tutti i dispositivi degli utenti indicati; le iscrizioni scadute vengono tolte
   const invia = async (utenti: string[], messaggio: Record<string, unknown>) => {
@@ -66,7 +70,7 @@ Deno.serve(async (req) => {
         return risposta({ chiave: chiavi!.pubblica });
 
       case "prova": {
-        const inviate = await invia([io.id], { titolo: "Notifiche attive", testo: "Su questo dispositivo arriveranno gli avvisi delle richieste di intervento e dei preventivi dei fornitori.", url: SITO });
+        const inviate = await invia([io!.id], { titolo: "Notifiche attive", testo: "Su questo dispositivo arriveranno gli avvisi delle richieste di intervento e dei preventivi dei fornitori.", url: SITO });
         return risposta({ inviate });
       }
 
@@ -83,7 +87,7 @@ Deno.serve(async (req) => {
         let tecnici = servizio.from("tecnici").select("id, nome, utente_id").is("eliminato_il", null).not("utente_id", "is", null);
         if (r.tecnico_id) tecnici = tecnici.eq("id", r.tecnico_id);
         const { data: elenco } = await tecnici;
-        const destinatari = [...new Set((elenco ?? []).map((t) => t.utente_id as string))].filter((u) => u !== io.id || r.tecnico_id);
+        const destinatari = [...new Set((elenco ?? []).map((t) => t.utente_id as string))].filter((u) => u !== io!.id || r.tecnico_id);
         const { data: attivi } = await servizio.from("profili").select("id").in("id", destinatari.length ? destinatari : ["00000000-0000-0000-0000-000000000000"]).eq("attivo", true);
         const cliente = (r.cliente as { nome?: string } | null)?.nome || r.nominativo || "Cliente";
         const inviate = await invia((attivi ?? []).map((p) => p.id), {
@@ -93,8 +97,50 @@ Deno.serve(async (req) => {
           tag: `richiesta-${r.id}`,
         });
         await servizio.from("richieste").update({ notificata_il: new Date().toISOString(), notificato_tecnico_id: r.tecnico_id }).eq("id", r.id);
-        await servizio.from("registro").insert({ utente_id: io.id, azione: "richieste_notificata", dettagli: { id: r.id, tecnico_id: r.tecnico_id, dispositivi: inviate } });
+        await servizio.from("registro").insert({ utente_id: io!.id, azione: "richieste_notificata", dettagli: { id: r.id, tecnico_id: r.tecnico_id, dispositivi: inviate } });
         return risposta({ inviate, destinatari: (elenco ?? []).filter((t) => destinatari.includes(t.utente_id as string)).map((t) => t.nome) });
+      }
+
+      case "compito": {
+        const { data: puo } = await chiamante.rpc("puo", { p_sezione: "bacheca", p_azione: "vedere" });
+        if (puo !== true) return risposta({ errore: "Non autorizzato" }, 403);
+        const { data: c } = await servizio.from("compiti").select("id, testo, priorita, assegnati, creato_da, stato, esito, scadenza").eq("id", id).maybeSingle();
+        if (!c) return risposta({ inviate: 0 });
+        const { data: profili } = await servizio.from("profili").select("id, nome, email, ruolo, attivo");
+        const { data: permessi } = await servizio.from("permessi").select("utente_id").eq("sezione", "bacheca").eq("vedere", true);
+        const conPermesso = new Set((permessi ?? []).map((x) => x.utente_id as string));
+        const attivi = (profili ?? []).filter((p) => p.attivo && (p.ruolo === "admin" || conPermesso.has(p.id)));
+        const nome = (u: string) => { const p = (profili ?? []).find((x) => x.id === u); return p?.nome || String(p?.email ?? "").split("@")[0] || "Qualcuno"; };
+        const persone: string[] = (c.assegnati as string[])?.length ? c.assegnati as string[] : attivi.map((p) => p.id as string).filter((u) => u !== c.creato_da);
+        const evento = String(corpo.evento ?? "nuovo");
+        let dest: string[] = [];
+        let titolo = "";
+        let testo = String(c.testo ?? "").slice(0, 140);
+        if (evento === "nuovo") {
+          dest = persone;
+          titolo = `${c.priorita === "urgente" ? "URGENTE – " : c.priorita === "alta" ? "Importante – " : ""}${nome(io!.id)} ti ha scritto`;
+        } else if (evento === "fatto") {
+          dest = [c.creato_da as string];
+          titolo = `✅ Fatto da ${nome(io!.id)}`;
+          if (c.esito) testo = `${testo}\n→ ${String(c.esito).slice(0, 120)}`;
+        } else if (evento === "messaggio") {
+          dest = [...new Set([c.creato_da as string, ...((c.assegnati as string[])?.length ? c.assegnati as string[] : [])])];
+          titolo = `💬 ${nome(io!.id)} ha risposto`;
+          testo = `${String(corpo.testo ?? "").slice(0, 120)}\n(${testo.slice(0, 60)})`;
+        }
+        dest = dest.filter((u) => u !== io!.id && attivi.some((p) => p.id === u));
+        const inviate = await invia(dest, { titolo, testo, url: `${SITO}#/s/bacheca?apri=${c.id}`, tag: `compito-${c.id}` });
+        return risposta({ inviate, destinatari: dest.map(nome) });
+      }
+
+      case "promemoria": {
+        const { data: daRicordare, error } = await servizio.rpc("compiti_promemoria");
+        if (error) return risposta({ inviate: 0, motivo: `Esegui lo script 0093_bacheca.sql (${error.message})` });
+        let inviate = 0;
+        for (const c of (daRicordare ?? []) as { id: number; destinatari: string[]; titolo: string; testo: string }[]) {
+          inviate += await invia(c.destinatari, { titolo: c.titolo, testo: c.testo, url: `${SITO}#/s/bacheca?apri=${c.id}`, tag: `compito-${c.id}` });
+        }
+        return risposta({ inviate, compiti: (daRicordare ?? []).length });
       }
 
       case "conti": {
@@ -113,7 +159,7 @@ Deno.serve(async (req) => {
             tag: `conto-${c.cliente_id}`,
           });
         }
-        await servizio.from("registro").insert({ utente_id: io.id, azione: "conti_oltre_soglia", dettagli: { clienti: clienti.map((c) => c.cliente), dispositivi: inviate } });
+        await servizio.from("registro").insert({ utente_id: io!.id, azione: "conti_oltre_soglia", dettagli: { clienti: clienti.map((c) => c.cliente), dispositivi: inviate } });
         return risposta({ inviate, clienti: clienti.map((c) => c.cliente) });
       }
 
@@ -133,7 +179,7 @@ Deno.serve(async (req) => {
             tag: `fgas-${f.id}`,
           });
         }
-        await servizio.from("registro").insert({ utente_id: io.id, azione: "fgas_avviso", dettagli: { impianti: impianti.map((f) => f.id), dispositivi: inviate } });
+        await servizio.from("registro").insert({ utente_id: io!.id, azione: "fgas_avviso", dettagli: { impianti: impianti.map((f) => f.id), dispositivi: inviate } });
         return risposta({ inviate, impianti: impianti.length });
       }
     }
