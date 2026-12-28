@@ -678,6 +678,8 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
                 {cfg.sezione === "materiali" && voce(Database, "#8e44ad", "Riordina descrizioni", () => setRiordina(true), !nelCestino && profilo?.ruolo === "admin")}
                 {cfg.sezione === "materiali" && voce(Database, "#c0392b", "Unisci articoli doppi", () => setUnisciDoppi(true), !nelCestino && profilo?.ruolo === "admin")}
                 {voce(Sheet, "#4a8a3a", "Tabella", () => {}, true, true)}
+                {["rapporti", "preventivi", "ddt_acquisto", "scadenziario", "richieste"].includes(cfg.sezione) && voce(Database, "#d9822b", "Importa da ReportOne (file .json)", () => setImportaReportOne(true),
+                  !nelCestino && profilo?.ruolo === "admin")}
                 {cfg.sezione === "rapporti" && voce(Database, "#3a7dc0", "ReportOne: confronta e importa (.csv)", () => setConfronta(true), !nelCestino && profilo?.ruolo === "admin")}
                 {cfg.sezione === "impianti" && voce(Database, "#8e44ad", "Cataloga dai vecchi rapportini", () => setImpiantiStorico(true), !nelCestino && profilo?.ruolo === "admin")}
                 {voce(FileDown, "#3a8a3a", "Esporta", esporta, puo(cfg.sezione, "esportare"))}
@@ -721,8 +723,6 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
                     {voce(RotateCcw, "#666", "Ripristina colonne", () => salvaNascoste([]))}
                     {voce(FileUp, "#3a8a3a", "Importa da Excel", () => fileRef.current?.click(),
                       !nelCestino && puo(cfg.sezione, "creare") && puo(cfg.sezione, "modificare"))}
-                    {["rapporti", "preventivi", "ddt_acquisto", "scadenziario", "richieste"].includes(cfg.sezione) && voce(Database, "#d9822b", "Importa da ReportOne (file .json)", () => setImportaReportOne(true),
-                      !nelCestino && profilo?.ruolo === "admin")}
                   </div>
                 )}
               </div>
