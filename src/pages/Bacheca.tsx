@@ -404,16 +404,16 @@ function SchedaCompito({ c, io, nome, perChi, vistoDa, messaggi, evidenziato, ut
       </div>
 
       <div className="bc-corpo" onClick={() => setApri(!apri)}>
-        <span className="bc-tipo" title={t.etichetta}>{t.icona}</span>
+        <span className={`bc-tipo tipo-${c.tipo}`}><span aria-hidden>{t.icona}</span> {t.etichetta}</span>
         <p>{c.testo}</p>
       </div>
 
       <div className="bc-info">
         {q && aperto && <span className={`bc-scad ${q.scaduto ? "rosso" : q.vicino ? "giallo" : ""}`}>⏰ {q.testo}</span>}
-        {c.cliente_id && <a className="bc-chip" href={linkApri("clienti", c.cliente_id)}>👤 {c.cliente?.nome ?? "Cliente"}</a>}
+        {c.cliente_id && <a className="bc-chip" href={linkApri("clienti", c.cliente_id)}>👤 Cliente: {c.cliente?.nome ?? "—"}</a>}
         {c.preventivo_id && <a className="bc-chip" href={linkApri("preventivi", c.preventivo_id)}>📝 Preventivo {c.preventivo?.numero ?? ""}</a>}
         {c.rapporto_id && <a className="bc-chip" href={linkApri("rapporti", c.rapporto_id)}>🔧 Rapportino {c.rapporto?.numero ?? ""}</a>}
-        {c.fornitore_id && <a className="bc-chip" href={linkApri("fornitori", c.fornitore_id)}>🏭 {c.fornitore?.nome ?? "Fornitore"}</a>}
+        {c.fornitore_id && <a className="bc-chip" href={linkApri("fornitori", c.fornitore_id)}>🏭 Fornitore: {c.fornitore?.nome ?? "—"}</a>}
         {(c.mail_a || c.mail_testo) && <a className="bc-chip blu" href={linkMail(c)}><Mail size={13} /> {c.tipo === "ordine" ? "Manda l'ordine" : "Manda la mail"}{c.mail_a ? ` a ${c.mail_a}` : ""}</a>}
       </div>
 
@@ -529,7 +529,8 @@ function PerPersona({ compiti, utenti, perChi, vistoDa, onApri }: {
               const q = c.scadenza ? quando(c.scadenza) : null;
               return (
                 <button key={c.id} type="button" className={`bc-mini pr-${c.priorita} ${q?.scaduto ? "scaduto" : ""}`} onClick={() => onApri(c.id)}>
-                  <span>{tipoDi(c.tipo).icona} {c.testo}</span>
+                  <span className="bc-mini-tipo">{tipoDi(c.tipo).icona} {tipoDi(c.tipo).etichetta}</span>
+                  <span>{c.testo}</span>
                   <span className="piccolo">{vistoDa(c, u.id) ? "👁 letto" : "non letto"}{q ? ` · ${q.testo}` : ""}</span>
                 </button>
               );

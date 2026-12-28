@@ -118,7 +118,8 @@ export default function PromemoriaCompiti({ io }: { io: string }) {
               return (
                 <div key={c.id} className={`bc-tendina-riga pr-${c.priorita} ${q?.scaduto ? "scaduto" : ""} ${visti.has(c.id) ? "" : "nuovo"}`}>
                   <button type="button" className="bc-tendina-apri" onClick={() => { setAperta(false); naviga(`/s/bacheca?apri=${c.id}`); }}>
-                    <span>{tipoDi(c.tipo).icona} {c.testo}</span>
+                    <span className="bc-mini-tipo">{tipoDi(c.tipo).icona} {tipoDi(c.tipo).etichetta}</span>
+                    <span>{c.testo}</span>
                     <span className="piccolo">{!visti.has(c.id) && <b className="bc-nuovo-et">NUOVO </b>}{q ? <span className={q.scaduto ? "rosso" : q.vicino ? "giallo" : ""}>⏰ {q.testo}</span> : c.priorita === "urgente" ? "URGENTE" : ""}</span>
                   </button>
                   <button type="button" className="bc-tendina-fatto" title="Segna fatto" aria-label="Segna fatto" onClick={() => segnaFatto(c)}><Check size={16} /></button>
@@ -140,7 +141,7 @@ export default function PromemoriaCompiti({ io }: { io: string }) {
             <b>{importanti.length === 1 ? "Hai una cosa importante da fare" : `Hai ${importanti.length} cose importanti da fare`}</b>
             {importanti.slice(0, 3).map((c) => {
               const q = c.scadenza ? quando(c.scadenza) : null;
-              return <span key={c.id} className={q?.scaduto ? "rosso" : ""}>{tipoDi(c.tipo).icona} {c.testo.slice(0, 80)}{q ? ` — ${q.testo}` : c.priorita === "urgente" ? " — URGENTE" : ""}</span>;
+              return <span key={c.id} className={q?.scaduto ? "rosso" : ""}>{tipoDi(c.tipo).icona} {tipoDi(c.tipo).etichetta}: {c.testo.slice(0, 80)}{q ? ` — ${q.testo}` : c.priorita === "urgente" ? " — URGENTE" : ""}</span>;
             })}
           </div>
           <div className="bc-avviso-azioni">
