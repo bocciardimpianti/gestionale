@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
-import { BellRing, ListTodo, X } from "lucide-react";
+import { BellRing, Check, ChevronDown, Plus, X } from "lucide-react";
 import { supabase } from "../supabase";
-import { EVENTO_COMPITI, PESO_PRIORITA, quando, tipoDi, type Compito } from "../bacheca";
+import { EVENTO_COMPITI, PESO_PRIORITA, avvisaCompito, quando, tipoDi, type Compito } from "../bacheca";
 
-// In alto: pulsante della bacheca compiti con il numero di cose per me non lette o scadute.
+// In alto, accanto all'avviso dei preventivi: tendina "Compiti" con le cose da fare per me (numero dei non letti o scaduti);
+// si segnano fatte da lì o si apre il compito nella bacheca.
 // In basso: avviso che resta finché non si apre la bacheca (o si rimanda), per gli urgenti, gli scaduti e quelli in scadenza.
 const RIMANDA = "bacheca-rimandato-fino";
 
@@ -13,6 +15,10 @@ export default function PromemoriaCompiti({ io }: { io: string }) {
   const [visti, setVisti] = useState<Set<number>>(new Set());
   const [rimandato, setRimandato] = useState(() => Number(localStorage.getItem(RIMANDA) ?? 0));
   const naviga = useNavigate();
+  const [aperta, setAperta] = useState(false);
+  const [pos, setPos] = useState({ top: 60, right: 8 });
+  const rifPulsante = useRef<HTMLButtonElement>(null);
+  const rifTendina = useRef<HTMLDivElement>(null);
   const inBacheca = useLocation().pathname === "/s/bacheca";
 
   const carica = useCallback(async () => {
@@ -53,14 +59,80 @@ export default function PromemoriaCompiti({ io }: { io: string }) {
   }).sort((a, b) => PESO_PRIORITA[a.priorita] - PESO_PRIORITA[b.priorita]);
   const mostraAvviso = !inBacheca && importanti.length > 0 && adesso > rimandato;
 
+  const ordinati = [...miei].sort((a, b) => {
+    const sa = a.scadenza && new Date(a.scadenza).getTime() < adesso ? 0 : 1, sb = b.scadenza && new Date(b.scadenza).getTime() < adesso ? 0 : 1;
+    if (sa !== sb) return sa - sb;
+    if (PESO_PRIORITA[a.priorita] !== PESO_PRIORITA[b.priorita]) return PESO_PRIORITA[a.priorita] - PESO_PRIORITA[b.priorita];
+    if (a.scadenza && b.scadenza) return a.scadenza.localeCompare(b.scadenza);
+    if (a.scadenza || b.scadenza) return a.scadenza ? -1 : 1;
+    return b.creato_il.localeCompare(a.creato_il);
+  });
+
+  // La tendina si apre sotto il pulsante e si chiude toccando fuori, con Esc o cambiando pagina
+  const apriChiudi = () => {
+    const r = rifPulsante.current?.getBoundingClientRect();
+    // Sul telefono la tendina prende tutta la larghezza; altrimenti si allinea al pulsante senza uscire dallo schermo
+    if (r) setPos({ top: r.bottom + 6, right: window.innerWidth < 600 ? 8 : Math.max(8, Math.min(window.innerWidth - r.right, window.innerWidth - 428)) });
+    setAperta((a) => !a);
+  };
+  const percorsoAttuale = useLocation().pathname;
+  useEffect(() => { setAperta(false); }, [percorsoAttuale]);
+  useEffect(() => {
+    if (!aperta) return;
+    const fuori = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!rifTendina.current?.contains(t) && !rifPulsante.current?.contains(t)) setAperta(false);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAperta(false); };
+    document.addEventListener("pointerdown", fuori);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", fuori); document.removeEventListener("keydown", esc); };
+  }, [aperta]);
+
+  const segnaFatto = async (c: Compito) => {
+    setMiei((x) => x.filter((y) => y.id !== c.id));
+    const { error } = await supabase.from("compiti").update({ stato: "fatto" }).eq("id", c.id);
+    if (error) { alert(error.message); carica(); return; }
+    avvisaCompito(c.id, "fatto");
+    window.dispatchEvent(new Event(EVENTO_COMPITI));
+  };
+
   const rimanda = () => { const fino = Date.now() + 30 * 60_000; localStorage.setItem(RIMANDA, String(fino)); setRimandato(fino); };
 
   return (
     <>
-      <button className={`bc-alto ${numero ? "con-numero" : ""}`} title="Bacheca compiti: cose da fare per te" onClick={() => naviga("/s/bacheca")}>
-        <ListTodo size={24} strokeWidth={1.5} />
-        {numero > 0 && <span className={`bc-badge ${scaduti.length ? "rosso" : ""}`}>{numero}</span>}
+      <button ref={rifPulsante} className={`bc-tendina-pulsante ${numero ? "con-numero" : ""} ${scaduti.length ? "rosso" : ""}`} data-n={`📋 ${miei.length}`}
+        title="Le tue cose da fare" aria-expanded={aperta} onClick={apriChiudi}>
+        {numero > 0 && <span className="avviso-pallino" />}📋 {miei.length} {miei.length === 1 ? "compito" : "compiti"}<ChevronDown size={14} />
       </button>
+      {aperta && createPortal(
+        <div ref={rifTendina} className="bc-tendina" style={{ top: pos.top, right: pos.right }}>
+          <div className="bc-tendina-testa">
+            <b>Da fare per te</b>
+            <span className="piccolo">{nonLetti.length ? `${nonLetti.length} da leggere` : ""}{nonLetti.length && scaduti.length ? " · " : ""}{scaduti.length ? `${scaduti.length} scaduti` : ""}</span>
+          </div>
+          <div className="bc-tendina-elenco">
+            {!ordinati.length && <p className="bc-vuoto">Niente da fare per te. 👍</p>}
+            {ordinati.map((c) => {
+              const q = c.scadenza ? quando(c.scadenza) : null;
+              return (
+                <div key={c.id} className={`bc-tendina-riga pr-${c.priorita} ${q?.scaduto ? "scaduto" : ""} ${visti.has(c.id) ? "" : "nuovo"}`}>
+                  <button type="button" className="bc-tendina-apri" onClick={() => { setAperta(false); naviga(`/s/bacheca?apri=${c.id}`); }}>
+                    <span>{tipoDi(c.tipo).icona} {c.testo}</span>
+                    <span className="piccolo">{!visti.has(c.id) && <b className="bc-nuovo-et">NUOVO </b>}{q ? <span className={q.scaduto ? "rosso" : q.vicino ? "giallo" : ""}>⏰ {q.testo}</span> : c.priorita === "urgente" ? "URGENTE" : ""}</span>
+                  </button>
+                  <button type="button" className="bc-tendina-fatto" title="Segna fatto" aria-label="Segna fatto" onClick={() => segnaFatto(c)}><Check size={16} /></button>
+                </div>
+              );
+            })}
+          </div>
+          <div className="bc-tendina-piede">
+            <button type="button" className="link" onClick={() => { setAperta(false); naviga("/s/bacheca"); }}>Apri la bacheca</button>
+            <button type="button" className="btn blu" onClick={() => { setAperta(false); naviga("/s/bacheca"); }}><Plus size={15} /> Nuovo compito</button>
+          </div>
+        </div>,
+        document.body,
+      )}
       {mostraAvviso && (
         <div className="bc-avviso" role="alert">
           <BellRing size={22} className="bc-campanella" />

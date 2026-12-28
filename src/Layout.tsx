@@ -263,6 +263,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               <span className="avviso-pallino" />📥 {preventiviNuovi} {preventiviNuovi === 1 ? "preventivo nuovo" : "preventivi nuovi"}
             </button>
           )}
+          {puo("bacheca", "vedere") && <PromemoriaCompiti io={profilo?.id ?? ""} />}
           <button className="cerca-alto" title="Cerca ovunque (impianti, clienti, rapportini…)" onClick={() => naviga("/cerca")}>
             <Search size={20} strokeWidth={1.8} /><span>Cerca</span>
           </button>
@@ -274,7 +275,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <button title="Nuovo" onClick={() => naviga("/")}><CirclePlus size={26} strokeWidth={1.3} /></button>
           <button title="Aggiorna" onClick={() => location.reload()}><RefreshCw size={24} strokeWidth={1.3} /></button>
           <button title="Aiuto"><CircleHelp size={26} strokeWidth={1.3} /></button>
-          {puo("bacheca", "vedere") ? <PromemoriaCompiti io={profilo?.id ?? ""} /> : <button title="Messaggi"><MessageCircle size={26} strokeWidth={1.3} /></button>}
+          <button title="Messaggi"><MessageCircle size={26} strokeWidth={1.3} /></button>
         </div>
       </header>
 
