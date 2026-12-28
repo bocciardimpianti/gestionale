@@ -272,8 +272,11 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
       // 7. Preventivi con le righe (riconosciuti dal codice ReportOne: si possono reimportare senza doppioni)
       let preventiviFatti = 0;
       if (preventivi.length) {
-        const giaPresenti = await leggiTutto("preventivi", "id, gguid_reportone");
+        const giaPresenti = await leggiTutto("preventivi", "id, gguid_reportone, cliente_id, data, totale, eliminato_il");
         const perGguid = new Map(giaPresenti.filter((x) => x.gguid_reportone).map((x) => [String(x.gguid_reportone), x.id]));
+        // Preventivi fatti nel gestionale (senza codice ReportOne): stesso cliente, data e totale = già presente
+        const chiavePrev = (c: unknown, d: unknown, t: unknown) => `${c ?? ""}|${String(d ?? "").slice(0, 10)}|${Math.round(Number(t ?? 0))}`;
+        const prevNostri = new Set(giaPresenti.filter((x) => !x.gguid_reportone && !x.eliminato_il).map((x) => chiavePrev(x.cliente_id, x.data, x.totale)));
         const idPerBarre = new Map(materiali.filter((m) => m.codice_interno).map((m) => [norm(m.codice_interno), m.id]));
         await aGruppi(preventivi, 6, async (pv) => {
           const { righe, cliente, gguid, eliminato, ...campi } = pv;
@@ -281,6 +284,7 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
           if (eliminato) record.eliminato_il = new Date().toISOString();
           const es = perGguid.get(gguid);
           if (es && soloMancanti) return;
+          if (soloMancanti && (eliminato || prevNostri.has(chiavePrev(record.cliente_id, campi.data, campi.totale)))) return;
           const risposta = es
             ? await supabase.from("preventivi").update(record).eq("id", es).select("id").single()
             : await supabase.from("preventivi").insert(record).select("id").single();
@@ -300,9 +304,10 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
 
       // 8. DDT di acquisto con le righe (riconosciuti dal codice ReportOne); i fornitori mancanti si possono creare
       let ddtFatti = 0;
+      const ddtGiaNostri = new Set<string>();
       if (ddt.length) {
         setStato("Lettura dei fornitori e dei DDT esistenti…");
-        const [fornitori, giaPresenti] = await Promise.all([leggiTutto("fornitori", "id, nome"), leggiTutto("ddt_acquisto", "id, gguid_reportone")]);
+        const [fornitori, giaPresenti] = await Promise.all([leggiTutto("fornitori", "id, nome"), leggiTutto("ddt_acquisto", "id, gguid_reportone, fornitore_id, numero_ddt, eliminato_il")]);
         const idFornitore = new Map(fornitori.map((f) => [norm(f.nome), f.id]));
         const fornMancanti = [...new Map(ddt.filter((d) => d.fornitore && !idFornitore.has(norm(d.fornitore))).map((d) => [norm(d.fornitore), d.fornitore!])).values()];
         if (fornMancanti.length && confirm(`${fornMancanti.length} fornitori dei DDT non sono in anagrafica:\n${fornMancanti.slice(0, 15).join("\n")}${fornMancanti.length > 15 ? "\n…" : ""}\n\nVuoi crearli?`)) {
@@ -311,6 +316,9 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
           for (const f of data ?? []) idFornitore.set(norm(f.nome), f.id);
         }
         const perGguid = new Map(giaPresenti.filter((x) => x.gguid_reportone).map((x) => [String(x.gguid_reportone), x.id]));
+        // DDT caricati nel gestionale (es. dal Drive, senza codice ReportOne): stesso fornitore e numero DDT = già presente
+        const chiaveDdt = (f: unknown, n: unknown) => `${f ?? ""}|${String(n ?? "").replace(/[^0-9a-z]/gi, "").replace(/^0+/, "").toLowerCase()}`;
+        const ddtNostri = new Set(giaPresenti.filter((x) => !x.gguid_reportone && !x.eliminato_il && x.numero_ddt).map((x) => chiaveDdt(x.fornitore_id, x.numero_ddt)));
         const idPerCodice = new Map(materiali.filter((m) => m.codice_interno).map((m) => [norm(m.codice_interno), m.id]));
         await aGruppi(ddt, 6, async (d) => {
           const { righe, fornitore, gguid, eliminato, ...campi } = d;
@@ -318,6 +326,7 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
           if (eliminato) record.eliminato_il = new Date().toISOString();
           const es = perGguid.get(gguid);
           if (es && soloMancanti) return;
+          if (soloMancanti && (eliminato || (record.fornitore_id && campi.numero_ddt && ddtNostri.has(chiaveDdt(record.fornitore_id, campi.numero_ddt))))) { ddtGiaNostri.add(gguid); return; }
           const risposta = es
             ? await supabase.from("ddt_acquisto").update(record).eq("id", es).select("id").single()
             : await supabase.from("ddt_acquisto").insert(record).select("id").single();
@@ -339,9 +348,19 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
       let scadenzeFatte = 0;
       if (scadenze.length) {
         setStato("Lettura di DDT e fornitori per lo scadenziario…");
-        const [ddtPresenti, forn] = await Promise.all([leggiTutto("ddt_acquisto", "id, gguid_reportone"), leggiTutto("fornitori", "id, nome")]);
+        const [ddtPresenti, forn, scadPresenti] = await Promise.all([leggiTutto("ddt_acquisto", "id, gguid_reportone, fornitore_id, numero_ddt, eliminato_il"), leggiTutto("fornitori", "id, nome"),
+          soloMancanti ? leggiTutto("scadenziario", "data, importo, nominativo, gguid_reportone") : Promise.resolve([])]);
+        const chiaveScad = (d: unknown, i: unknown, nom: unknown) => `${String(d ?? "").slice(0, 10)}|${Number(i ?? 0).toFixed(2)}|${norm(String(nom ?? ""))}`;
+        const scadNostre = new Set((scadPresenti as Record<string, unknown>[]).filter((x) => !x.gguid_reportone).map((x) => chiaveScad(x.data, x.importo, x.nominativo)));
         const idDdt = new Map(ddtPresenti.filter((x) => x.gguid_reportone).map((x) => [String(x.gguid_reportone), x.id]));
         const idForn = new Map(forn.map((f) => [norm(f.nome), f.id]));
+        if (soloMancanti) {
+          // Scadenze di DDT di ReportOne non importati (perché già nel gestionale, con le loro rate, o eliminati): si saltano
+          const prima = scadenze.length;
+          const tenute = scadenze.filter((x) => (!x.gguid_ddt || idDdt.has(x.gguid_ddt)) && !scadNostre.has(chiaveScad(x.data, x.importo, x.nominativo)));
+          scadenze.splice(0, scadenze.length, ...tenute);
+          if (prima !== tenute.length) err.push(`Scadenziario: ${prima - tenute.length} scadenze saltate perché già nel gestionale (o di DDT già presenti)`);
+        }
         const senzaDdt = scadenze.filter((x) => x.gguid_ddt && !idDdt.has(x.gguid_ddt)).length;
         if (senzaDdt && !confirm(`${senzaDdt} scadenze appartengono a DDT di acquisto non ancora importati: resteranno senza collegamento al DDT.\nConviene prima importare "ReportOne - DDT di acquisto.json".\n\nContinuare comunque?`)) {
           setInCorso(false);
