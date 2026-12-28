@@ -6,6 +6,7 @@ import { MODELLI_DISPONIBILI, type DdtPdf } from "../ddtPdf";
 import { euro } from "./Griglia";
 import CercaMateriale from "./CercaMateriale";
 import { type TecnicoDdt } from "../tecnicoDdt";
+import { CATEGORIE, categoriaDa } from "../categorie";
 import { abbina, cercaDoppione, chiaveRiga, costo, ETICHETTE, leggiPdfDdt, norm, salvaDdt, tipologiaPagamento, umDa, type Rec, type Riga } from "../ddtImport";
 
 // Importazione di un DDT di acquisto dal PDF del fornitore:
@@ -186,6 +187,8 @@ export default function ImportaDdtPdf({ onChiudi, onFinito, onCorreggi, fileIniz
         {r.stato === "proposta" && !r.confermata && btn("Conferma", () => cambia(i, { confermata: true }), "verde")}
         {(r.stato === "multipli" || r.stato === "simili") && r.candidati.map((c) => btn(`${c.codice_interno ?? ""} ${String(c.descrizione ?? "").slice(0, 30)}`, () => cambia(i, { materiale: c, stato: "scelto", confermata: true })))}
         {(r.stato === "nuovo" || r.stato === "simili") && !r.confermata && btn("Crea nuovo materiale", () => cambia(i, { stato: "nuovo", confermata: true }), r.stato === "nuovo" ? "verde" : "grigio")}
+        {/* Il materiale proposto non è quello giusto e in magazzino non c'è: se ne crea uno nuovo (codice interno automatico) */}
+        {r.stato !== "nuovo" && r.stato !== "simili" && btn("➕ Nuovo materiale", () => cambia(i, { stato: "nuovo", materiale: null, confermata: true }))}
         {btn(r.materiale ? "Cambia materiale" : "Scegli materiale", () => setScegliPer(i))}
         {r.stato !== "libera" && btn("Senza magazzino", () => cambia(i, { materiale: null, stato: "libera", confermata: true }))}
       </div>
@@ -299,9 +302,18 @@ export default function ImportaDdtPdf({ onChiudi, onFinito, onCorreggi, fileIniz
                               <div className="piccolo">Codice interno: {ddt.codiceInternoDalFornitore ? <b>{r.pdf.codice}</b> : "progressivo (assegnato al salvataggio)"}</div>
                             )}
                             {r.stato === "nuovo" && (
-                              <div className="nuovo-materiale">
-                                <input value={r.nuovaDescrizione} onChange={(e) => cambia(i, { nuovaDescrizione: e.target.value })} title="Descrizione del nuovo materiale" />
-                                <input value={r.nuovaUm} onChange={(e) => cambia(i, { nuovaUm: e.target.value })} title="Unità di misura" className="um" />
+                              <div className="nuovo-materiale nm-modulo">
+                                <label className="nm-largo">Descrizione<input value={r.nuovaDescrizione} onChange={(e) => cambia(i, { nuovaDescrizione: e.target.value })} /></label>
+                                <label className="nm-largo">Nome breve (facoltativo)<input value={r.nuovoNome ?? ""} placeholder="es. Tubo multistrato 16" onChange={(e) => cambia(i, { nuovoNome: e.target.value })} /></label>
+                                <label>Unità<input value={r.nuovaUm} onChange={(e) => cambia(i, { nuovaUm: e.target.value })} className="um" /></label>
+                                <label>Categoria<select value={r.nuovaCategoria ?? ""} onChange={(e) => cambia(i, { nuovaCategoria: e.target.value || undefined })}>
+                                  <option value="">Automatica ({categoriaDa(r.nuovaDescrizione || r.pdf.descrizione)})</option>
+                                  {CATEGORIE.map((c) => <option key={c} value={c}>{c}</option>)}
+                                </select></label>
+                                <label>Ricarico %<input type="number" inputMode="decimal" value={r.nuovoRicarico ?? 35} onChange={(e) => cambia(i, { nuovoRicarico: e.target.value === "" ? null : Number(e.target.value) })} className="um" /></label>
+                                <label>Scorta minima<input type="number" inputMode="decimal" value={r.nuovaGiacenzaMinima ?? ""} onChange={(e) => cambia(i, { nuovaGiacenzaMinima: e.target.value === "" ? null : Number(e.target.value) })} className="um" /></label>
+                                <label>Codice produttore<input value={r.nuovoCodiceProduttore ?? r.pdf.codiceProduttore ?? ""} onChange={(e) => cambia(i, { nuovoCodiceProduttore: e.target.value })} /></label>
+                                <span className="piccolo nm-prezzo">Costo {costo(r.pdf.prezzo)} → prezzo di vendita {costo(r.pdf.prezzo * (1 + (r.nuovoRicarico ?? 35) / 100))}</span>
                               </div>
                             )}
                             {azioniRiga(r, i)}

@@ -3579,3 +3579,9 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .pp-tabella td:first-child { white-space: normal; }
 @media (max-width: 600px) { .pp-tabella { font-size: 13px; } .pp-tabella th, .pp-tabella td { padding: 6px 5px; } .pp-tabella td small { display: block; } }
 .ro-solo-mancanti { display: flex; gap: 8px; align-items: flex-start; background: #eaf6ee; border: 1px solid #9fd3ae; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 14px; } .ro-solo-mancanti input { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+/* DDT da PDF: modulo del nuovo materiale */
+.nm-modulo { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin: 6px 0; background: #f2fafb; border: 1px dashed #1d7f91; border-radius: 8px; padding: 8px; }
+.nm-modulo label { display: flex; flex-direction: column; font-size: 11px; color: #5b6b73; gap: 2px; min-width: 0; }
+.nm-modulo input, .nm-modulo select { width: 100% !important; height: 32px; border: 1px solid var(--bordo, #dde2e6); border-radius: 6px; padding: 0 6px; font-size: 14px; }
+.nm-modulo .nm-largo { grid-column: 1 / -1; }
+.nm-modulo .nm-prezzo { grid-column: 1 / -1; }

@@ -18,6 +18,12 @@ export interface Riga {
   // Nuovo materiale da creare
   nuovaDescrizione: string;
   nuovaUm: string;
+  // Compilati a mano nella finestra (facoltativi)
+  nuovoNome?: string;
+  nuovaCategoria?: string;
+  nuovoRicarico?: number | null;
+  nuovoCodiceProduttore?: string;
+  nuovaGiacenzaMinima?: number | null;
 }
 
 export const norm = (s: unknown) => String(s ?? "").trim().toLowerCase();
@@ -249,16 +255,22 @@ export async function salvaDdt({ ddt, fornitore, righe, file, tecnicoId, avanzam
     }
     const slot = dalFornitore ? 1 : 2;
     const codici = unici.map((r, k) => String(dalFornitore ? r.pdf.codice : progressivi[k]));
-    const righeMateriali = unici.map((r, k) => ({
-      codice_interno: dalFornitore ? r.pdf.codice : progressivi[k],
-      codice_barre: dalFornitore ? r.pdf.codice : progressivi[k],
-      descrizione: r.nuovaDescrizione.trim() || r.pdf.descrizione,
-      unita_misura: r.nuovaUm || "Pz",
-      [`fornitore${slot}`]: fornitore.nome, [`codice_fornitore${slot}`]: r.pdf.codice || null,
-      prezzo_base: r.pdf.prezzo, ricarico: 35, prezzo_ricaricato: r4(r.pdf.prezzo * 1.35), giacenza: 0,
-      // Codice del produttore (es. MSZ-AY20VGKP): serve a trovare la foto giusta (script 0069)
-      codice_produttore: r.pdf.codiceProduttore?.trim() || null,
-    }));
+    const righeMateriali = unici.map((r, k) => {
+      const ricarico = r.nuovoRicarico ?? 35;
+      return {
+        codice_interno: dalFornitore ? r.pdf.codice : progressivi[k],
+        codice_barre: dalFornitore ? r.pdf.codice : progressivi[k],
+        descrizione: r.nuovaDescrizione.trim() || r.pdf.descrizione,
+        unita_misura: r.nuovaUm || "Pz",
+        [`fornitore${slot}`]: fornitore.nome, [`codice_fornitore${slot}`]: r.pdf.codice || null,
+        prezzo_base: r.pdf.prezzo, ricarico, prezzo_ricaricato: r4(r.pdf.prezzo * (1 + ricarico / 100)), giacenza: 0,
+        // Codice del produttore (es. MSZ-AY20VGKP): serve a trovare la foto giusta (script 0069)
+        codice_produttore: (r.nuovoCodiceProduttore ?? r.pdf.codiceProduttore)?.trim() || null,
+        ...(r.nuovoNome?.trim() ? { nome_articolo: r.nuovoNome.trim() } : {}),
+        ...(r.nuovaCategoria ? { categoria: r.nuovaCategoria } : {}),
+        ...(r.nuovaGiacenzaMinima != null ? { giacenza_minima: r.nuovaGiacenzaMinima } : {}),
+      };
+    });
     let { data, error } = await supabase.from("materiali").insert(righeMateriali).select("*");
     // Script 0069 non ancora eseguito: si creano senza il codice del produttore
     if (error && /codice_produttore/.test(error.message)) ({ data, error } = await supabase.from("materiali").insert(righeMateriali.map(({ codice_produttore: _c, ...m }) => m)).select("*"));
