@@ -41,6 +41,9 @@ const somme = <T,>(righe: T[], chiave: (r: T) => string, valore: (r: T) => numbe
 // Voce di una spesa: il fornitore/titolo prima del " - " (es. "Enel Energia - bolletta…" → "Enel Energia")
 const voceSpesa = (d: unknown) => String(d ?? "").split(/\s+[-–]\s+/)[0].trim().slice(0, 60) || "senza descrizione";
 
+// Nome con cui risponde la funzione server (trovato alla prima chiamata)
+let nomeFunzione: string | null = null;
+
 async function raccogliNumeri(costoOra: number | null) {
   const oggi = new Date();
   const dal = new Date(oggi); dal.setFullYear(dal.getFullYear() - 1);
@@ -164,7 +167,18 @@ export default function Consulente() {
 
   const chiama = async (body: Record<string, unknown>) => {
     const inizio = Date.now();
-    const { data: grezzi, error } = await supabase.functions.invoke("consulente", { body });
+    // La funzione può essere stata creata come "Consulente" (l'indirizzo resta quello del primo nome):
+    // si usa il nome che risponde (una richiesta vuota torna subito con "Riepilogo vuoto")
+    if (!nomeFunzione) {
+      for (const nome of ["consulente", "Consulente"]) {
+        const p = await supabase.functions.invoke(nome, { body: {} });
+        let e = "";
+        try { e = (await (p.error as { context?: Response } | null)?.context?.json())?.errore ?? ""; } catch { /* niente */ }
+        if (e) { nomeFunzione = nome; break; }
+      }
+    }
+    const nome = nomeFunzione ?? "consulente";
+    const { data: grezzi, error } = await supabase.functions.invoke(nome, { body });
     if (error) {
       let msg = error.message;
       try { msg = (await (error as { context?: Response }).context?.json())?.errore ?? msg; } catch { /* niente */ }
@@ -173,7 +187,7 @@ export default function Consulente() {
       if (/Failed to send|fetch/i.test(msg)) {
         const secondi = Math.round((Date.now() - inizio) / 1000);
         // La funzione risponde? (una richiesta vuota torna subito con "Riepilogo vuoto")
-        const prova = await supabase.functions.invoke("consulente", { body: {} });
+        const prova = await supabase.functions.invoke(nome, { body: {} });
         const ctx = (prova.error as { context?: Response } | null)?.context;
         let rispProva = "";
         try { rispProva = (await ctx?.json())?.errore ?? ""; } catch { /* niente */ }
