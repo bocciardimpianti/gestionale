@@ -84,6 +84,9 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
   const [stato, setStato] = useState("");
   const [inCorso, setInCorso] = useState(false);
   const [errori, setErrori] = useState<string[]>([]);
+  // Solo quello che manca: non si modifica niente di quello che c'è già nel gestionale
+  // (si aggiungono i documenti nuovi e, nei rapportini già presenti, solo i campi vuoti, le righe se non ne hanno e firme/foto mancanti)
+  const [soloMancanti, setSoloMancanti] = useState(true);
 
   const importa = async (file: File) => {
     setInCorso(true);
@@ -104,7 +107,7 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
       // 1. Tariffe
       setStato("Tariffe…");
       if (p.tariffe.length) {
-        const { error } = await supabase.from("tariffe").upsert(p.tariffe, { onConflict: "nome" });
+        const { error } = await supabase.from("tariffe").upsert(p.tariffe, { onConflict: "nome", ignoreDuplicates: soloMancanti });
         if (error) err.push("Tariffe: " + error.message);
       }
 
@@ -114,7 +117,9 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
         leggiTutto("clienti", "id, nome"),
         leggiTutto("tecnici", "id, nome"),
         leggiTutto("materiali", "id, codice_interno, descrizione, foto"),
-        leggiTutto("rapporti", "id, numero, data, pagata, firma, foto1, foto2, foto3, foto4, eliminato_il, cliente:clienti(nome)"),
+        leggiTutto("rapporti", soloMancanti
+          ? `id, numero, pagata, firma, foto1, foto2, foto3, foto4, eliminato_il, cliente_id, tecnico_id, ${CAMPI.filter((c) => !["data", "pagata"].includes(c)).join(", ")}, data, cliente:clienti(nome)`
+          : "id, numero, data, pagata, firma, foto1, foto2, foto3, foto4, eliminato_il, cliente:clienti(nome)"),
       ]);
       const idCliente = new Map(clienti.map((c) => [norm(c.nome), c.id]));
       const idTecnico = new Map(tecnici.map((t) => [norm(t.nome), t.id]));
@@ -123,9 +128,12 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
       const perNumero = new Map<number, (typeof esistenti)[number]>();
       for (const r of esistenti) { const k = Number(r.numero); if (!perNumero.has(k) || perNumero.get(k)!.eliminato_il) perNumero.set(k, r); }
       // Rapportini con materiali messi nel gestionale (non importati): quei materiali non si toccano
+      // (con "solo quello che manca": tutti i rapportini che hanno già delle righe)
       const conMaterialiNostri = new Set<number>();
       for (let da = 0; ; da += 1000) {
-        const { data } = await supabase.from("righe_rapporto").select("rapporto_id").eq("importata", false).order("id").range(da, da + 999);
+        let q = supabase.from("righe_rapporto").select("rapporto_id");
+        if (!soloMancanti) q = q.eq("importata", false);
+        const { data } = await q.order("id").range(da, da + 999);
         for (const x of data ?? []) conMaterialiNostri.add(Number(x.rapporto_id));
         if (!data || data.length < 1000) break;
       }
@@ -153,7 +161,8 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
       const nuovi = p.rapporti.filter((r) => !perNumero.has(r.numero) || perNumero.get(r.numero)!.eliminato_il).length;
       if (!confirm(
         "File ReportOne:\n" +
-        (p.rapporti.length ? `• ${p.rapporti.length} rapporti: ${p.rapporti.length - nuovi - conflitti.size} da completare, ${nuovi} da aggiungere` +
+        (soloMancanti ? "SOLO QUELLO CHE MANCA: i dati già nel gestionale non si modificano.\n" : "ATTENZIONE: i documenti già presenti vengono AGGIORNATI con i dati di ReportOne.\n") +
+        (p.rapporti.length ? `• ${p.rapporti.length} rapporti: ${nuovi} da aggiungere, ${p.rapporti.length - nuovi - conflitti.size} già presenti${soloMancanti ? " (si riempiono solo i campi vuoti)" : " da completare"}` +
           (conflitti.size ? `, ${conflitti.size} SALTATI perché nel gestionale lo stesso numero è un altro lavoro (risolvili prima con "ReportOne: confronta e importa (.csv)")` : "") + "\n" : "") +
         (preventivi.length ? `• ${preventivi.length} preventivi con le loro righe\n` : "") +
         (ddt.length ? `• ${ddt.length} DDT di acquisto con le loro righe (la giacenza dei materiali non cambia)\n` : "") +
@@ -168,10 +177,28 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
       }
 
       const idRapporto = new Map<number, number>();
+      let completati = 0;
       await aGruppi(p.rapporti.filter((r) => !conflitti.has(r.numero)), 6, async (r) => {
         const record: Record<string, unknown> = {};
         for (const c of CAMPI) if (r[c] !== undefined) record[c] = r[c];
         const esistente = perNumero.get(r.numero);
+        if (soloMancanti && esistente && !esistente.eliminato_il) {
+          // Già nel gestionale: si riempiono solo i campi vuoti, il resto non si tocca
+          const vuoto = (v: unknown) => v === null || v === undefined || v === "" || v === 0;
+          const es0 = esistente as Record<string, unknown>;
+          const agg: Record<string, unknown> = {};
+          for (const c of CAMPI) if (!["pagata", "data_pagamento", "stato", "fatto_conto", "imponibile"].includes(c) && record[c] !== undefined && !vuoto(record[c]) && vuoto(es0[c])) agg[c] = record[c];
+          const cid = r.cliente ? idCliente.get(norm(r.cliente)) : undefined;
+          const tid = r.tecnico ? idTecnico.get(norm(r.tecnico)) : undefined;
+          if (cid && !es0.cliente_id) agg.cliente_id = cid;
+          if (tid && !es0.tecnico_id) agg.tecnico_id = tid;
+          if (Object.keys(agg).length) {
+            const { error } = await supabase.from("rapporti").update(agg).eq("id", esistente.id);
+            if (error) err.push(`Rapporto ${r.numero}: ${error.message}`); else completati++;
+          }
+          idRapporto.set(r.numero, esistente.id);
+          return;
+        }
         // "Pagata" messa nel gestionale non si toglie mai
         if (esistente?.pagata && !esistente.eliminato_il && !r.pagata) { delete record.pagata; delete record.data_pagamento; }
         const es = esistente && !esistente.eliminato_il ? esistente : undefined;
@@ -253,6 +280,7 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
           const record: Record<string, unknown> = { ...campi, gguid_reportone: gguid, cliente_id: cliente ? idCliente.get(norm(cliente)) ?? null : null };
           if (eliminato) record.eliminato_il = new Date().toISOString();
           const es = perGguid.get(gguid);
+          if (es && soloMancanti) return;
           const risposta = es
             ? await supabase.from("preventivi").update(record).eq("id", es).select("id").single()
             : await supabase.from("preventivi").insert(record).select("id").single();
@@ -289,6 +317,7 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
           const record: Record<string, unknown> = { ...campi, gguid_reportone: gguid, fornitore_id: fornitore ? idFornitore.get(norm(fornitore)) ?? null : null };
           if (eliminato) record.eliminato_il = new Date().toISOString();
           const es = perGguid.get(gguid);
+          if (es && soloMancanti) return;
           const risposta = es
             ? await supabase.from("ddt_acquisto").update(record).eq("id", es).select("id").single()
             : await supabase.from("ddt_acquisto").insert(record).select("id").single();
@@ -326,7 +355,7 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
         }));
         for (let i = 0; i < record.length; i += 500) {
           setStato(`Scadenziario… ${i} / ${record.length}`);
-          const { error } = await supabase.from("scadenziario").upsert(record.slice(i, i + 500), { onConflict: "gguid_reportone" });
+          const { error } = await supabase.from("scadenziario").upsert(record.slice(i, i + 500), { onConflict: "gguid_reportone", ignoreDuplicates: soloMancanti });
           if (error) err.push(`Scadenziario (righe ${i + 1}-${i + 500}): ${error.message}`);
           else scadenzeFatte += Math.min(500, record.length - i);
         }
@@ -340,7 +369,7 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
           cliente_id: cliente ? idCliente.get(norm(cliente)) ?? null : null,
           // Il nominativo serve solo per chi non è in anagrafica
           nominativo: cliente && !idCliente.has(norm(cliente)) ? cliente : null,
-        })), { onConflict: "gguid_reportone" });
+        })), { onConflict: "gguid_reportone", ignoreDuplicates: soloMancanti });
         if (error) err.push("Richieste di intervento: " + error.message);
         else richiesteFatte = richieste.length;
       }
@@ -349,7 +378,7 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
         file: file.name, rapporti: idRapporto.size, nuovi, righe: conRighe.length, foto_materiali: daCaricare.length, errori: err.length,
       });
       setStato(
-        `Importazione completata: ${idRapporto.size} rapporti (${nuovi} nuovi), materiali in ${conRighe.length} rapporti, ` +
+        `Importazione completata: ${idRapporto.size} rapporti (${nuovi} nuovi${soloMancanti ? `, ${completati} già presenti con campi vuoti riempiti` : ""}), materiali in ${conRighe.length} rapporti, ` +
         `${conImmagini.length} rapporti con firme/foto, ${daCaricare.length} foto di materiali, ${p.tariffe.length} tariffe, ${preventiviFatti} preventivi, ${ddtFatti} DDT di acquisto, ${scadenzeFatte} scadenze, ${richiesteFatte} richieste.` +
         (conflitti.size ? ` ${conflitti.size} rapporti saltati per numero già usato da un altro lavoro (n. ${[...conflitti].sort((a, b) => b - a).slice(0, 10).join(", ")}${conflitti.size > 10 ? "…" : ""}).` : "") +
         (materialiTenuti ? ` In ${materialiTenuti} rapporti sono stati tenuti i materiali inseriti nel gestionale.` : "") +
@@ -375,6 +404,10 @@ export default function ImportaReportOne({ onChiudi, onFinito }: { onChiudi: () 
             Completa i rapporti con ora inizio e fine, tariffe, KM, impianto e righe dei materiali; aggiunge i rapporti mancanti,
             le tariffe, le firme e foto dei rapporti e le foto dei materiali. Si può ripetere senza creare doppioni.
           </p>
+          <label className="ro-solo-mancanti">
+            <input type="checkbox" checked={soloMancanti} disabled={inCorso} onChange={(e) => setSoloMancanti(e.target.checked)} />
+            <span><b>Aggiungi solo quello che manca</b> (consigliato): i documenti già nel gestionale non si modificano; nei rapportini già presenti si riempiono solo i campi vuoti, le righe se non ne hanno e le firme/foto che mancano.</span>
+          </label>
           {stato && <p className={stato.startsWith("Errore") ? "errore" : "ok"}>{stato}</p>}
           {errori.length > 0 && (
             <details>

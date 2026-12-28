@@ -3578,3 +3578,4 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 @media (max-width: 600px) { .pp-card { padding: 14px; } .pp-euro input, .pp-ore input { width: 140px; } .pp-avanti { flex: 1; justify-content: center; } }
 .pp-tabella td:first-child { white-space: normal; }
 @media (max-width: 600px) { .pp-tabella { font-size: 13px; } .pp-tabella th, .pp-tabella td { padding: 6px 5px; } .pp-tabella td small { display: block; } }
+.ro-solo-mancanti { display: flex; gap: 8px; align-items: flex-start; background: #eaf6ee; border: 1px solid #9fd3ae; border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 14px; } .ro-solo-mancanti input { width: 18px; height: 18px; flex: none; margin-top: 2px; }
