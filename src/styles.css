@@ -3352,3 +3352,13 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .bc-fai-prev { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .bc-fai-prev .btn { display: inline-flex; gap: 5px; align-items: center; }
 .finestra .ipf-cerca { flex-direction: row; margin: 0; }
+/* Richieste di intervento a schede */
+.rs-richiesta { border-left-width: 6px; }
+.rs-stato { color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase; border-radius: 4px; padding: 2px 8px; white-space: nowrap; }
+.rs-cliente { font-size: 17px; font-weight: 700; color: var(--testo); }
+.rs-tecnico { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rs-tecnico .bc-et { min-width: 0; }
+.rs-tecnico select { height: 34px; border: 1px solid var(--bordo); border-radius: 8px; padding: 0 8px; font-size: 14px; min-width: 200px; }
+.rs-pagina .bc-piede .btn { display: inline-flex; gap: 6px; align-items: center; padding: 0 14px; }
+.rs-pagina .bc-chip { border: none; cursor: pointer; height: auto; }
+.rs-da-assegnare { border-color: #ef8c1a; background: #fff8ef; }

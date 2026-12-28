@@ -36,6 +36,7 @@ import { linkWhatsapp } from "../whatsapp";
 import { Miniatura } from "../components/CampoImmagine";
 import type { Archivio } from "../archivi";
 import MicDettatura from "../components/MicDettatura";
+import RichiesteSchede from "../components/RichiesteSchede";
 import { collegaCompito } from "../bacheca";
 import { intestazioneRiservata, stileRiservato } from "../stampe";
 
@@ -165,6 +166,9 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
     return () => { attivo = false; window.clearTimeout(t); };
   }, [ricercaMateriale, neiMateriali, cfg.righe, cfg.sezione]);
   const [galleria, setGalleria] = useState(false);
+  // Richieste di intervento: a schede (come la bacheca compiti) oppure in tabella; si ricorda la scelta
+  const [schedeRichieste, setSchedeRichieste] = useState(() => localStorage.getItem("richieste-vista") !== "tabella");
+  const cambiaVistaRichieste = (schede: boolean) => { localStorage.setItem("richieste-vista", schede ? "schede" : "tabella"); setSchedeRichieste(schede); };
   const [categoriaRapida, setCategoriaRapida] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -280,6 +284,7 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
   };
 
   const nelCestino = vista.tipo === "cestino";
+  const aSchede = cfg.sezione === "richieste" && schedeRichieste && !nelCestino;
   // Memorizzati: la griglia ricalcola filtri e ordinamento solo quando cambiano davvero
   const idArchivio = vista.tipo === "archivio" ? vista.id : null;
   const rapida = vista.tipo === "rapida" ? cfg.visteRapide?.[vista.indice] : undefined;
@@ -631,6 +636,12 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
           )}
         </div>
         <div className="pulsanti" onClick={(e) => e.stopPropagation()}>
+          {cfg.sezione === "richieste" && !nelCestino && (
+            <>
+              <button className={`btn giallo${schedeRichieste ? " attivo" : ""}`} onClick={() => cambiaVistaRichieste(true)}>Schede</button>
+              <button className={`btn giallo${schedeRichieste ? "" : " attivo"}`} onClick={() => cambiaVistaRichieste(false)}>Tabella</button>
+            </>
+          )}
           {cfg.galleria && (
             telefono ? (
               // Telefono: un solo pulsante che passa da Galleria a Tabella (meno spazio)
@@ -786,7 +797,8 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
           {cercaMateriali || `"${ricercaMateriale.trim()}" trovato in ${righeFiltrate.length} ${cfg.sezione === "ddt_acquisto" ? "DDT" : "documenti"}: i materiali trovati sono nella colonna "Materiale trovato".`}
         </p>
       )}
-      <div style={{ display: galleria ? "none" : "contents" }}>
+      {aSchede && <RichiesteSchede righe={visibili as never} onApri={(r) => setScheda(r as Riga)} onAggiorna={() => carica(true)} messaggio={setMessaggio} />}
+      <div style={{ display: galleria || aSchede ? "none" : "contents" }}>
       <Griglia
         key={vista.tipo + (vista.tipo === "archivio" ? vista.id : vista.tipo === "rapida" ? vista.indice : "")}
         colonne={colonne}
