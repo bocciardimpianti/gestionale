@@ -75,3 +75,12 @@ export function linkMail(c: Pick<Compito, "mail_a" | "mail_oggetto" | "mail_test
   if (c.mail_testo) q.set("body", c.mail_testo);
   return `mailto:${encodeURIComponent(c.mail_a ?? "").replace(/%40/g, "@")}?${q.toString().replace(/\+/g, "%20")}`;
 }
+
+// Il preventivo fatto per un compito si collega al compito (si apre dal compito) e lo si scrive nella sua chat
+export async function collegaCompito(compitoId: number, preventivoId: number) {
+  const { data: p } = await supabase.from("preventivi").select("numero").eq("id", preventivoId).maybeSingle();
+  await supabase.from("compiti").update({ preventivo_id: preventivoId }).eq("id", compitoId);
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) await supabase.from("compiti_messaggi").insert({ compito_id: compitoId, utente: user.id, testo: `📝 Preventivo ${p?.numero ?? ""} creato: si apre dal collegamento qui sopra. Quando è pronto e mandato, segna il compito come fatto.` });
+  window.dispatchEvent(new Event(EVENTO_COMPITI));
+}

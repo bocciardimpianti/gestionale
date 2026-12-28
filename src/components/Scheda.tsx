@@ -9,6 +9,7 @@ import GestioneElenco from "./GestioneElenco";
 import { TestoConTecnici } from "./NomeTecnico";
 import CampoDocumento from "./CampoDocumento";
 import AggiungiDaDdt, { type MaterialeDaDdt } from "./AggiungiDaDdt";
+import ImportaPreventivoFornitore from "./ImportaPreventivoFornitore";
 import SceltaPreventivo, { SEPARATORE_RIF, testoRiferimento } from "./SceltaPreventivo";
 import CampoVideo from "./CampoVideo";
 import CampoImmagine, { immagineDa, Miniatura, riduci, urlFirmato } from "./CampoImmagine";
@@ -123,6 +124,8 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
   const [consigliati, setConsigliati] = useState(false);
   // Rapportino: materiali presi da un DDT di acquisto
   const [daDdt, setDaDdt] = useState(false);
+  // Preventivi: materiali presi da una o più offerte dei fornitori
+  const [daOfferte, setDaOfferte] = useState(false);
   const telefono = useTelefono();
   // Foto dei materiali nelle righe (telefono)
   const fotoDi = useFotoMateriali(cfg.righe ? righe.map((r) => r.materiale_id as number | null) : []);
@@ -957,6 +960,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
           <div className="barra-righe-telefono">
             <button type="button" className="btn blu" onClick={() => setCercaMateriale(true)}><PackagePlus size={18} /> Aggiungi materiale</button>
             {cfg.sezione === "rapporti" && <button type="button" className="btn blu da-ddt" onClick={() => setDaDdt(true)}><Truck size={18} /> Aggiungi da DDT</button>}
+            {cfg.sezione === "preventivi" && <button type="button" className="btn blu da-ddt" onClick={() => setDaOfferte(true)}>📥 Da preventivi fornitori</button>}
             <button type="button" className="btn grigio" onClick={() => aggiungiRiga()}><PencilLine size={17} /> Riga libera</button>
             {cfg.sezione === "rapporti" && <button type="button" className="btn verde consigliati" onClick={() => setConsigliati(true)}><Sparkles size={17} /> Materiali consigliati</button>}
             {cfg.sezione === "rapporti" && <button type="button" className="btn fattura-tutto" onClick={fatturaTutto}><Receipt size={17} /> Fattura tutto</button>}
@@ -1027,6 +1031,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
             <button type="button" title="Sposta su" onClick={() => spostaRiga(-1)}><ArrowUp size={22} strokeWidth={2} className="cerchiata" /></button>
             <button type="button" title="Aggiungi una riga libera da compilare a mano" onClick={() => aggiungiRiga()}><PencilLine size={22} strokeWidth={2} className="cerchiata" /></button>
             {cfg.sezione === "rapporti" && <button type="button" className="btn blu da-ddt" title="Aggiungi i materiali di un DDT di acquisto" onClick={() => setDaDdt(true)}>Aggiungi da DDT</button>}
+            {cfg.sezione === "preventivi" && <button type="button" className="btn blu da-ddt" title="Aggiungi i materiali di una o più offerte dei fornitori" onClick={() => setDaOfferte(true)}>📥 Da preventivi fornitori</button>}
             {cfg.sezione === "rapporti" && <button type="button" className="btn verde consigliati" title="Materiali usati di solito insieme a quelli inseriti" onClick={() => setConsigliati(true)}><Sparkles size={16} /> Materiali consigliati</button>}
             {cfg.sezione === "rapporti" && <button type="button" className="btn fattura-tutto" title="Tutte le voci del rapportino da fatturare" onClick={fatturaTutto}><Receipt size={16} /> Fattura tutto</button>}
             {cfg.sezione === "rapporti" && admin && <button type="button" className="btn arancio dividi" title="Scegli cosa fatturare e cosa resta nei preventivi non approvati" onClick={() => setDividi(true)}><Split size={16} /> Dividi rapportino</button>}
@@ -1520,6 +1525,17 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
             setStato(testo ? `Riferimento: ${testo}` : "Riferimento al preventivo tolto");
             setSceltaPrev(null);
           }} />
+      )}
+      {daOfferte && (
+        <div onMouseDown={(e) => e.stopPropagation()}>
+          <ImportaPreventivoFornitore clienteId={dati.cliente_id ? Number(dati.cliente_id) : null} onChiudi={() => setDaOfferte(false)}
+            onRighe={(nuove, riassunto) => {
+              segna();
+              setRighe((rr) => [...rr, ...nuove.map((r, i) => cfg.righe!.ricalcola({ ...r, ordine: rr.length + i }, undefined, dati))]);
+              setDaOfferte(false);
+              setStato(`Aggiunte ${riassunto}. Ricorda di salvare.`);
+            }} />
+        </div>
       )}
       {daDdt && (
         <div onMouseDown={(e) => e.stopPropagation()}>

@@ -36,6 +36,7 @@ import { linkWhatsapp } from "../whatsapp";
 import { Miniatura } from "../components/CampoImmagine";
 import type { Archivio } from "../archivi";
 import MicDettatura from "../components/MicDettatura";
+import { collegaCompito } from "../bacheca";
 import { intestazioneRiservata, stileRiservato } from "../stampe";
 
 type Riga = Record<string, unknown> & { id: number; archivio_id?: number | null; eliminato_il?: string | null };
@@ -88,6 +89,8 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
   };
   // Preventivi: offerta di un fornitore da convertire in preventivo
   const [daFornitore, setDaFornitore] = useState(false);
+  // Aperto da un compito della bacheca ("Fai il preventivo"): cliente proposto e compito da collegare al preventivo
+  const [daCompito, setDaCompito] = useState<{ compito: number | null; cliente: number | null }>({ compito: null, cliente: null });
   // Materiali: ricerca delle foto mancanti in serie
   const [trovaFoto, setTrovaFoto] = useState(false);
   const apriNuovo = async (extra: Record<string, unknown> = {}) => {
@@ -222,6 +225,13 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
           sessionStorage.removeItem(`nuovo:${cfg.tabella}`);
         } catch { /* niente */ }
         if (puo(cfg.sezione, "creare")) { setScheda(null); window.setTimeout(() => apriNuovo(extra), 0); }
+        return;
+      }
+      // "?dafornitore=1" (dalla bacheca compiti): si apre subito la scelta delle offerte dei fornitori
+      if (parametri.has("dafornitore") && cfg.sezione === "preventivi") {
+        history.replaceState(null, "", location.pathname + location.search + percorso);
+        setDaCompito({ compito: Number(parametri.get("compito")) || null, cliente: Number(parametri.get("cliente")) || null });
+        if (puo(cfg.sezione, "creare")) setDaFornitore(true);
         return;
       }
       const id = parametri.get("apri");
@@ -828,6 +838,8 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
             if (cfg.sezione === "richieste") avvisaRichiesta(id).then((m) => { if (m) setMessaggio(m); });
             // Rapportino salvato: controllo dei conti clienti oltre la soglia (avviso agli amministratori)
             if (cfg.sezione === "rapporti") controllaConti();
+            // Preventivo nuovo nato da un compito della bacheca: il compito si collega al preventivo
+            if (scheda?._compito_id && scheda.id === undefined) collegaCompito(Number(scheda._compito_id), id);
             // Rapportino creato da una richiesta di intervento: la richiesta diventa "Completata"
             if (scheda?._richiesta_id && scheda.id === undefined) {
               supabase.rpc("completa_richiesta", { p_richiesta: scheda._richiesta_id, p_rapporto: id })
@@ -872,8 +884,10 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
       {confronta && <ConfrontaReportOne onChiudi={() => setConfronta(false)} onFinito={() => carica(true)} />}
       {importaReportOne && <ImportaReportOne onChiudi={() => setImportaReportOne(false)} onFinito={() => carica(true)} />}
       {trovaFoto && <TrovaFotoMancanti onChiudi={() => setTrovaFoto(false)} onFinito={() => carica(true)} />}
-      {daFornitore && <ImportaPreventivoFornitore onChiudi={() => setDaFornitore(false)} onPronto={async (id) => {
+      {daFornitore && <ImportaPreventivoFornitore clienteId={daCompito.cliente} onChiudi={() => { setDaFornitore(false); setDaCompito({ compito: null, cliente: null }); }} onPronto={async (id) => {
         setDaFornitore(false);
+        if (daCompito.compito) collegaCompito(daCompito.compito, id);
+        setDaCompito({ compito: null, cliente: null });
         carica();
         // Si apre il preventivo appena creato (già salvato: c'è anche "Impagina preventivo")
         const { data } = await supabase.from(cfg.tabella).select(cfg.select ?? "*").eq("id", id).single();

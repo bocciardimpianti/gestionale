@@ -355,6 +355,8 @@ function SchedaCompito({ c, io, nome, perChi, vistoDa, messaggi, evidenziato, ut
   const [chiudo, setChiudo] = useState(false);
   const [esito, setEsito] = useState("");
   const [modifica, setModifica] = useState(false);
+  const [sceltaPreventivo, setSceltaPreventivo] = useState(false);
+  const { puo } = useAuth();
   const rif = useRef<HTMLDivElement>(null);
   const t = tipoDi(c.tipo);
   const q = c.scadenza ? quando(c.scadenza) : null;
@@ -416,6 +418,24 @@ function SchedaCompito({ c, io, nome, perChi, vistoDa, messaggi, evidenziato, ut
         {c.fornitore_id && <a className="bc-chip" href={linkApri("fornitori", c.fornitore_id)}>🏭 Fornitore: {c.fornitore?.nome ?? "—"}</a>}
         {(c.mail_a || c.mail_testo) && <a className="bc-chip blu" href={linkMail(c)}><Mail size={13} /> {c.tipo === "ordine" ? "Manda l'ordine" : "Manda la mail"}{c.mail_a ? ` a ${c.mail_a}` : ""}</a>}
       </div>
+
+      {c.tipo === "preventivo" && aperto && puo("preventivi", "creare") && (
+        <div className="bc-fai-prev">
+          <button type="button" className="btn blu" onClick={() => setSceltaPreventivo(!sceltaPreventivo)}>📝 {c.preventivo_id ? "Fai un altro preventivo" : "Fai il preventivo"}</button>
+          {sceltaPreventivo && (
+            <>
+              <button type="button" className="btn grigio" onClick={() => {
+                // Scheda del nuovo preventivo già con il cliente del compito; al salvataggio si collega al compito
+                sessionStorage.setItem("nuovo:preventivi", JSON.stringify({ ...(c.cliente_id ? { cliente_id: c.cliente_id, cliente: c.cliente?.nome ?? "" } : {}), _compito_id: c.id }));
+                location.hash = "#/s/preventivi?nuovo=1";
+              }}>➕ Nuovo preventivo</button>
+              <button type="button" className="btn grigio" onClick={() => {
+                location.hash = `#/s/preventivi?dafornitore=1&compito=${c.id}${c.cliente_id ? `&cliente=${c.cliente_id}` : ""}`;
+              }}>📥 Da preventivi fornitori</button>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="bc-letto">
         {perChi.map((u) => {

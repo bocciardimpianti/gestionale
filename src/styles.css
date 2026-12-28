@@ -3346,3 +3346,9 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .bc-tendina-piede { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--bordo); }
 .bc-tendina-piede .btn { display: inline-flex; gap: 4px; align-items: center; }
 @media (max-width: 560px) { .icone-alte > button.bc-tendina-pulsante { font-size: 0; gap: 4px; padding: 4px 8px !important; } .icone-alte > button.bc-tendina-pulsante::after { content: attr(data-n); font-size: 13px; } .icone-alte > button.bc-tendina-pulsante svg { display: none; } }
+.sc-voce.ipf-voce { grid-template-columns: auto auto minmax(0, 1fr); }
+.ipf-voce input[type="checkbox"] { width: 20px; height: 20px; margin: 0; }
+.ipf-voce.scelta { border-color: #1e88e5; background: #e7f2fd; }
+.bc-fai-prev { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bc-fai-prev .btn { display: inline-flex; gap: 5px; align-items: center; }
+.finestra .ipf-cerca { flex-direction: row; margin: 0; }
