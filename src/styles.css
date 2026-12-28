@@ -3318,3 +3318,5 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 }
 .btn.bc-apri { background: #e03131; color: #fff; padding: 0 18px; }
 .btn.bc-apri:hover { background: #c92a2a; }
+.bc-pillole input[type="datetime-local"].attivo { border-color: var(--petrolio, #123b45); box-shadow: 0 0 0 1px var(--petrolio, #123b45); }
+.bc-scelta { font-size: 13px; font-weight: 600; color: var(--petrolio, #123b45); }

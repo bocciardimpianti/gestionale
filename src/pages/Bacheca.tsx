@@ -175,6 +175,7 @@ function NuovoCompito({ utenti, io, onCreato }: { utenti: Utente[]; io: string; 
   const [priorita, setPriorita] = useState<Priorita>("normale");
   const [assegnati, setAssegnati] = useState<string[]>([]);
   const [scadenza, setScadenza] = useState("");
+  const [rapida, setRapida] = useState("");
   const [colleg, setColleg] = useState<Collegamento[]>([]);
   const [mail, setMail] = useState({ a: "", oggetto: "", testo: "" });
   const [altro, setAltro] = useState(false);
@@ -189,7 +190,8 @@ function NuovoCompito({ utenti, io, onCreato }: { utenti: Utente[]; io: string; 
     if (c?.email) setMail((m) => ({ ...m, a: c.email! }));
   }, [conMail, colleg, mail.a]);
 
-  const scadenzaRapida = (giorni: number, ore = 18) => {
+  const scadenzaRapida = (giorni: number, ore: number, nome: string) => {
+    setRapida(nome);
     const d = new Date(); d.setDate(d.getDate() + giorni); d.setHours(ore, 0, 0, 0);
     if (giorni === 0 && d < new Date()) d.setHours(new Date().getHours() + 2, 0, 0, 0);
     const z = (n: number) => String(n).padStart(2, "0");
@@ -209,7 +211,7 @@ function NuovoCompito({ utenti, io, onCreato }: { utenti: Utente[]; io: string; 
     setSalvo(false);
     if (error) { setErrore(error.message); return; }
     avvisaCompito(data.id, "nuovo");
-    setTesto(""); setTipo("da_fare"); setPriorita("normale"); setAssegnati([]); setScadenza(""); setColleg([]); setMail({ a: "", oggetto: "", testo: "" }); setAltro(false);
+    setTesto(""); setTipo("da_fare"); setPriorita("normale"); setAssegnati([]); setScadenza(""); setRapida(""); setColleg([]); setMail({ a: "", oggetto: "", testo: "" }); setAltro(false);
     onCreato();
   };
 
@@ -246,11 +248,12 @@ function NuovoCompito({ utenti, io, onCreato }: { utenti: Utente[]; io: string; 
       <div className="bc-riga">
         <span className="bc-et">Entro</span>
         <div className="bc-pillole">
-          <button type="button" className={!scadenza ? "attivo" : ""} onClick={() => setScadenza("")}>Nessuna scadenza</button>
-          <button type="button" onClick={() => scadenzaRapida(0)}>Oggi</button>
-          <button type="button" onClick={() => scadenzaRapida(1, 12)}>Domani</button>
-          <button type="button" onClick={() => scadenzaRapida((5 - new Date().getDay() + 7) % 7)}>Venerdì</button>
-          <input type="datetime-local" value={scadenza} onChange={(e) => setScadenza(e.target.value)} />
+          <button type="button" className={!scadenza ? "attivo" : ""} onClick={() => { setScadenza(""); setRapida(""); }}>Nessuna scadenza</button>
+          <button type="button" className={scadenza && rapida === "oggi" ? "attivo" : ""} onClick={() => scadenzaRapida(0, 18, "oggi")}>Oggi</button>
+          <button type="button" className={scadenza && rapida === "domani" ? "attivo" : ""} onClick={() => scadenzaRapida(1, 12, "domani")}>Domani</button>
+          <button type="button" className={scadenza && rapida === "venerdi" ? "attivo" : ""} onClick={() => scadenzaRapida((5 - new Date().getDay() + 7) % 7, 18, "venerdi")}>Venerdì</button>
+          <input type="datetime-local" className={scadenza && !rapida ? "attivo" : ""} value={scadenza} onChange={(e) => { setScadenza(e.target.value); setRapida(""); }} />
+          {scadenza && <span className="bc-scelta">⏰ {quando(new Date(scadenza).toISOString()).testo}</span>}
         </div>
       </div>
 
