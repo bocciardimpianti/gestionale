@@ -16,7 +16,7 @@ import CampoImmagine, { immagineDa, Miniatura, riduci, urlFirmato } from "./Camp
 import { eUnitaEsterna, gasDaDescrizione, GAS_REFRIGERANTI, testoUnitaInterne } from "../clima";
 import { applicaCorrezioni, impiantiDaRapportino } from "../impiantiAuto";
 import { leggiCorrezioni } from "../impiantiIA";
-import { useFotoMateriali } from "../fotoMateriali";
+import { dimenticaFoto, useFotoMateriali } from "../fotoMateriali";
 import { dirittoPerCliente } from "../distanze";
 import CercaMateriale from "./CercaMateriale";
 import LettoreCodice from "./LettoreCodice";
@@ -995,7 +995,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                   {righe.map((r, i) => (
                     <div key={i} className={`riga-materiale-telefono${altre.length < 2 ? " " + ["senza-altre", "una-altra"][altre.length] : ""}${r.non_approvato ? " non-approvata" : ""}`}>
                       <span className="descrizione-con-foto">
-                      <span className="foto-riga">{fotoDi(r.materiale_id as number) ? <Miniatura percorso={fotoDi(r.materiale_id as number)!} archivio="materiali" /> : null}</span>
+                      <span className={`foto-riga${r.materiale_id && cfg.tabella !== "materiali" ? " foto-apribile" : ""}`} title={r.materiale_id ? "Apri la scheda del materiale" : undefined}
+                        onClick={(e) => { if (!r.materiale_id || cfg.tabella === "materiali") return; e.stopPropagation(); apriMateriale(r.materiale_id); }}>
+                        {fotoDi(r.materiale_id as number) ? <Miniatura percorso={fotoDi(r.materiale_id as number)!} archivio="materiali" /> : r.materiale_id && cfg.sezione === "ddt_acquisto" ? <Camera size={14} className="senza-foto" /> : null}</span>
                       {descrizione && modificabile && !descrizione.solaLettura && !r.materiale_id ? (
                         <input className="descrizione-riga" aria-label={descrizione.titolo} placeholder={descrizione.titolo} value={String(r.descrizione ?? "")}
                           onChange={(e) => cambiaRiga(i, "descrizione", e.target.value)} />
@@ -1065,7 +1067,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                       {r.non_approvato ? <FileClock size={16} /> : <Receipt size={16} />}
                     </button>
                   </td>}
-                  <td className="foto-cella"><span className="foto-riga">{fotoDi(r.materiale_id as number) ? <Miniatura percorso={fotoDi(r.materiale_id as number)!} archivio="materiali" /> : null}</span></td>
+                  <td className="foto-cella"><span className={`foto-riga${r.materiale_id && cfg.tabella !== "materiali" ? " foto-apribile" : ""}`} title={r.materiale_id ? "Apri la scheda del materiale" : undefined}
+                        onClick={(e) => { if (!r.materiale_id || cfg.tabella === "materiali") return; e.stopPropagation(); apriMateriale(r.materiale_id); }}>
+                        {fotoDi(r.materiale_id as number) ? <Miniatura percorso={fotoDi(r.materiale_id as number)!} archivio="materiali" /> : r.materiale_id && cfg.sezione === "ddt_acquisto" ? <Camera size={14} className="senza-foto" /> : null}</span></td>
                   {rc.colonne.map((c) => (
                     <td key={c.chiave} className={[c.tipo && c.tipo !== "testo" ? "destra" : "", c.classe ?? ""].join(" ").trim() || undefined}>
                       {c.solaLettura || !modificabile ? (
@@ -1082,6 +1086,8 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                     {!!r.descrizione_originale && String(r.descrizione_originale).trim().toUpperCase() !== String(r.descrizione ?? "").trim().toUpperCase() &&
                       <span className="sul-ddt" title="Come è scritto sul DDT del fornitore">Sul DDT: {r.codice_originale ? `${String(r.codice_originale)} · ` : ""}{String(r.descrizione_originale)}</span>}
                     {!!r.modificata_il && <span className="tag-modificata">modificato</span>}
+                    {!!r.materiale_id && <button type="button" className="link" title="Apri la scheda del materiale: nome, foto, prezzi"
+                      onClick={(e) => { e.stopPropagation(); apriMateriale(r.materiale_id); }}>Scheda</button>}
                     {modificabile && <button type="button" className="link" title="Questa riga è abbinata al materiale sbagliato: scegline un altro"
                       onClick={(e) => { e.stopPropagation(); setSostituisci(i); }}>Cambia</button>}
                   </td>}
@@ -1493,7 +1499,20 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         <div onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <Scheda cfg={ARCHIVI.materiali} valori={materialeAperto} cartelle={[]} nelCestino={!!materialeAperto.eliminato_il}
             onChiudi={() => setMaterialeAperto(null)}
-            onSalvato={() => setMaterialeAperto(null)}
+            onSalvato={async (id) => {
+              setMaterialeAperto(null);
+              dimenticaFoto(id);
+              const { data: m } = await supabase.from("materiali").select("id, descrizione, foto").eq("id", id).single();
+              // Nel DDT la descrizione della riga segue il nome nuovo del materiale
+              if (m && cfg.sezione === "ddt_acquisto" && modificabile) {
+                const nuova = String(m.descrizione ?? "");
+                if (righe.some((r) => Number(r.materiale_id) === id && String(r.descrizione ?? "") !== nuova)) {
+                  segna();
+                  setRighe((rr) => rr.map((r) => (Number(r.materiale_id) === id ? { ...r, descrizione: nuova } : r)));
+                }
+              }
+              setRighe((rr) => [...rr]);
+            }}
             onElimina={() => alert("Per eliminare il materiale aprilo dalla sezione Magazzino")}
             onSposta={() => alert("Per spostarlo aprilo dalla sezione Magazzino")} />
         </div>

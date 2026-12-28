@@ -313,6 +313,12 @@ export default function ImportaDdtPdf({ onChiudi, onFinito, onCorreggi, fileIniz
                                 <label>Ricarico %<input type="number" inputMode="decimal" value={r.nuovoRicarico ?? 35} onChange={(e) => cambia(i, { nuovoRicarico: e.target.value === "" ? null : Number(e.target.value) })} className="um" /></label>
                                 <label>Scorta minima<input type="number" inputMode="decimal" value={r.nuovaGiacenzaMinima ?? ""} onChange={(e) => cambia(i, { nuovaGiacenzaMinima: e.target.value === "" ? null : Number(e.target.value) })} className="um" /></label>
                                 <label>Codice produttore<input value={r.nuovoCodiceProduttore ?? r.pdf.codiceProduttore ?? ""} onChange={(e) => cambia(i, { nuovoCodiceProduttore: e.target.value })} /></label>
+                                <div className="nm-largo nm-foto">
+                                  {r.nuovaFoto ? <img src={r.nuovaFotoUrl} alt="" /> : <span className="piccolo">Nessuna foto</span>}
+                                  <label className="btn grigio piccolo-btn">📷 Scatta<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => e.target.files?.[0] && cambia(i, { nuovaFoto: e.target.files[0], nuovaFotoUrl: URL.createObjectURL(e.target.files[0]) })} /></label>
+                                  <label className="btn grigio piccolo-btn">🖼️ Scegli<input type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && cambia(i, { nuovaFoto: e.target.files[0], nuovaFotoUrl: URL.createObjectURL(e.target.files[0]) })} /></label>
+                                  {r.nuovaFoto && <button type="button" className="btn grigio piccolo-btn" onClick={() => cambia(i, { nuovaFoto: null, nuovaFotoUrl: undefined })}>Togli</button>}
+                                </div>
                                 <span className="piccolo nm-prezzo">Costo {costo(r.pdf.prezzo)} → prezzo di vendita {costo(r.pdf.prezzo * (1 + (r.nuovoRicarico ?? 35) / 100))}</span>
                               </div>
                             )}

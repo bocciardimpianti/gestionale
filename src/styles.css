@@ -3585,3 +3585,8 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .nm-modulo input, .nm-modulo select { width: 100% !important; height: 32px; border: 1px solid var(--bordo, #dde2e6); border-radius: 6px; padding: 0 6px; font-size: 14px; }
 .nm-modulo .nm-largo { grid-column: 1 / -1; }
 .nm-modulo .nm-prezzo { grid-column: 1 / -1; }
+.nm-foto { display: flex !important; flex-direction: row !important; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nm-foto img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid #dde2e6; }
+.nm-foto label.btn { display: inline-flex; flex-direction: row; color: inherit; font-size: 13px; cursor: pointer; }
+.foto-apribile { cursor: pointer; }
+.foto-riga .senza-foto { color: #b0bac0; }

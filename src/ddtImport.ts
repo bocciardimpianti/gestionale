@@ -24,6 +24,8 @@ export interface Riga {
   nuovoRicarico?: number | null;
   nuovoCodiceProduttore?: string;
   nuovaGiacenzaMinima?: number | null;
+  nuovaFoto?: File | null;
+  nuovaFotoUrl?: string;
 }
 
 export const norm = (s: unknown) => String(s ?? "").trim().toLowerCase();
@@ -284,6 +286,16 @@ export async function salvaDdt({ ddt, fornitore, righe, file, tecnicoId, avanzam
     }
     if (error || !data) throw new Error("Nuovi materiali: " + (erroreRete(error) ? MSG_RETE : error?.message ?? "creazione non riuscita"));
     const creato = new Map(unici.map((r, k) => [chiaveRiga(r.pdf), data![k] as Rec]));
+    // Foto scattate o scelte nella finestra: si caricano sul materiale appena creato (se non riesce, il DDT si salva lo stesso)
+    for (const [k, r] of unici.entries()) {
+      const f = r.nuovaFoto, m = data![k] as Rec;
+      if (!f || !m?.id) continue;
+      avanzamento("Caricamento delle foto…");
+      const est = f.type === "image/png" ? "png" : f.type === "image/webp" ? "webp" : "jpg";
+      const percorso = `${m.id}/foto-${Date.now()}-${k}.${est}`;
+      const up = await supabase.storage.from("materiali").upload(percorso, f, { contentType: f.type || "image/jpeg" });
+      if (!up.error) { await supabase.from("materiali").update({ foto: percorso }).eq("id", m.id); m.foto = percorso; }
+    }
     for (const r of nuovi) { r.materiale = creato.get(chiaveRiga(r.pdf))!; r.stato = "scelto"; }
   }
   // 2. Abbinamenti da ricordare e codice fornitore nei materiali che non lo hanno

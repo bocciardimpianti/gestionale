@@ -5,6 +5,9 @@ import { supabase } from "./supabase";
 
 const lette = new Map<number, string | null>();
 
+// Dopo aver cambiato la foto di un materiale: la si rilegge
+export function dimenticaFoto(id: number) { lette.delete(id); }
+
 export function useFotoMateriali(ids: (number | null | undefined)[]) {
   const chiave = [...new Set(ids.filter((v): v is number => !!v))].sort((a, b) => a - b).join(",");
   const [, setVersione] = useState(0);
