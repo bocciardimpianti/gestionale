@@ -3414,3 +3414,14 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
   .cns-param input { width: 70px; }
   .cns-grafico svg { min-width: 680px; }
 }
+.cns-domanda-pronta.nello-scenario { border-color: #e0a800; background: #fffbea; }
+.cns-dp-segno { margin-left: auto; font-size: 11px; font-weight: 700; color: #8a6d00; background: #ffe58a; border-radius: 4px; padding: 2px 6px; white-space: nowrap; }
+.cns-scenario { background: #fffbea; border: 2px solid #e0a800; border-radius: 12px; padding: 12px 14px; margin: 4px 0 14px; }
+.cns-scenario.vuoto { background: #fff; border-style: dashed; border-color: #d8c27a; }
+.cns-scenario h3 { margin: 0 0 6px; font-size: 16px; color: #16343c; }
+.cns-scenario ol { margin: 0 0 8px; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.cns-scenario li span { font-weight: 600; }
+.cns-scenario li .link { margin-left: 8px; font-size: 13px; }
+.cns-scenario-piede { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.cns-scenario-piede .btn { display: inline-flex; gap: 6px; align-items: center; }
+.cns-tabella .scen { background: #fffbea; font-weight: 600; }

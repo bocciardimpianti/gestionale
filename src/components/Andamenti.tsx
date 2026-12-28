@@ -6,6 +6,10 @@ import { useEffect, useMemo, useRef } from "react";
 export type Mese = { fatturato: number; acquisti: number; spese: number; ore: number; interventi: number };
 export type Parametri = { crescita: number | null; prezzi: number; fornitori: number; fisse: number };
 export const PARAMETRI_BASE: Parametri = { crescita: null, prezzi: 0, fornitori: 3, fisse: 2 };
+// Modifiche dello scenario composto con le domande pronte (si sommano alla previsione)
+export type Modifiche = { tariffa: number; taglio: number; sconto: number; extraFatturato: number };
+export const NESSUNA_MODIFICA: Modifiche = { tariffa: 0, taglio: 0, sconto: 0, extraFatturato: 0 };
+export const haModifiche = (m: Modifiche) => !!(m.tariffa || m.taglio || m.sconto || m.extraFatturato);
 
 const NOMI = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 const etichetta = (m: string) => `${NOMI[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`;
@@ -14,7 +18,7 @@ const euro = (v: number) => v.toLocaleString("it-IT", { style: "currency", curre
 const somma = (l: Mese[], k: keyof Mese) => l.reduce((t, x) => t + x[k], 0);
 const vuoto: Mese = { fatturato: 0, acquisti: 0, spese: 0, ore: 0, interventi: 0 };
 
-export function calcolaPrevisione(storico: Record<string, Mese>, p: Parametri) {
+export function calcolaPrevisione(storico: Record<string, Mese>, p: Parametri, mod: Modifiche = NESSUNA_MODIFICA) {
   const oggi = new Date();
   const questo = `${oggi.getFullYear()}-${String(oggi.getMonth() + 1).padStart(2, "0")}`;
   const ultimo = sposta(questo, -1); // ultimo mese finito
@@ -31,9 +35,9 @@ export function calcolaPrevisione(storico: Record<string, Mese>, p: Parametri) {
     const vol = 1 + crescita / 100;
     return {
       mese: m,
-      fatturato: Math.round(base.fatturato * vol * (1 + p.prezzi / 100)),
-      acquisti: Math.round(base.acquisti * vol * (1 + p.fornitori / 100)),
-      spese: Math.round(base.spese * (1 + p.fisse / 100)),
+      fatturato: Math.round(base.fatturato * vol * (1 + p.prezzi / 100) + base.ore * vol * mod.tariffa + mod.extraFatturato / 12),
+      acquisti: Math.round(base.acquisti * vol * (1 + p.fornitori / 100) * (1 - mod.sconto / 100)),
+      spese: Math.max(0, Math.round(base.spese * (1 + p.fisse / 100) - mod.taglio / 12)),
     };
   });
   const tot = (l: { fatturato: number; acquisti: number; spese: number }[]) => {
@@ -49,19 +53,24 @@ export function calcolaPrevisione(storico: Record<string, Mese>, p: Parametri) {
   };
 }
 
-function Variazione({ ora, prima }: { ora: number; prima: number }) {
+// Per i costi (inverso) salire è male: rosso; scendere è bene: verde
+function Variazione({ ora, prima, inverso }: { ora: number; prima: number; inverso?: boolean }) {
   if (!prima) return null;
   const v = Math.round((ora / prima - 1) * 100);
-  return <span className={`cns-var ${v > 0 ? "su" : v < 0 ? "giu" : ""}`}>{v > 0 ? "▲" : v < 0 ? "▼" : "="} {Math.abs(v)}%</span>;
+  const bene = inverso ? v < 0 : v > 0;
+  return <span className={`cns-var ${v === 0 ? "" : bene ? "su" : "giu"}`}>{v > 0 ? "▲" : v < 0 ? "▼" : "="} {Math.abs(v)}%</span>;
 }
 
-export default function Andamenti({ storico, parametri, onParametri }: {
-  storico: Record<string, Mese>; parametri: Parametri; onParametri: (p: Parametri) => void;
+export default function Andamenti({ storico, parametri, onParametri, modifiche = NESSUNA_MODIFICA }: {
+  storico: Record<string, Mese>; parametri: Parametri; onParametri: (p: Parametri) => void; modifiche?: Modifiche;
 }) {
   // Sul telefono il grafico scorre: si parte dalla parte con la previsione
   const scorri = useRef<HTMLDivElement>(null);
   useEffect(() => { const el = scorri.current; if (el) el.scrollLeft = el.scrollWidth; }, []);
-  const pr = useMemo(() => calcolaPrevisione(storico, parametri), [storico, parametri]);
+  const pr = useMemo(() => calcolaPrevisione(storico, parametri, modifiche), [storico, parametri, modifiche]);
+  const senza = useMemo(() => calcolaPrevisione(storico, parametri), [storico, parametri]);
+  const conScenario = haModifiche(modifiche);
+  const ts = senza.totalePrevisto;
   const barre = [...pr.passato.map((x) => ({ ...x, previsto: false })), ...pr.previsti.map((x) => ({ ...x, ore: 0, interventi: 0, previsto: true }))];
   const max = Math.max(1, ...barre.map((x) => Math.max(x.fatturato, x.acquisti + x.spese)));
   const W = 900, H = 260, sx = 40, basso = 28, alto = 12, passo = (W - sx) / barre.length, larg = Math.max(4, passo - 4);
@@ -84,9 +93,9 @@ export default function Andamenti({ storico, parametri, onParametri }: {
     <div className="cns-andamenti">
       <div className="cns-tessere">
         <div className="cns-tessera"><span>Fatturato ultimi 12 mesi</span><b>{euro(tu.fatturato)}</b><Variazione ora={tu.fatturato} prima={tp.fatturato} /><small>prima: {euro(tp.fatturato)}</small></div>
-        <div className="cns-tessera"><span>Acquisti + spese ultimi 12 mesi</span><b>{euro(tu.acquisti + tu.spese)}</b><Variazione ora={tu.acquisti + tu.spese} prima={tp.acquisti + tp.spese} /><small>prima: {euro(tp.acquisti + tp.spese)}</small></div>
+        <div className="cns-tessera"><span>Acquisti + spese ultimi 12 mesi</span><b>{euro(tu.acquisti + tu.spese)}</b><Variazione ora={tu.acquisti + tu.spese} prima={tp.acquisti + tp.spese} inverso /><small>prima: {euro(tp.acquisti + tp.spese)}</small></div>
         <div className="cns-tessera"><span>Resta (fatturato − costi)</span><b className={tu.resta < 0 ? "rosso" : ""}>{euro(tu.resta)}</b><Variazione ora={tu.resta} prima={tp.resta} /><small>prima: {euro(tp.resta)}</small></div>
-        <div className="cns-tessera prev"><span>Previsione prossimi 12 mesi</span><b>{euro(tf.fatturato)}</b><Variazione ora={tf.fatturato} prima={tu.fatturato} /><small>resta {euro(tf.resta)} ({tf.resta >= tu.resta ? "+" : ""}{euro(tf.resta - tu.resta)})</small></div>
+        <div className="cns-tessera prev"><span>Previsione prossimi 12 mesi{conScenario ? " (con lo scenario)" : ""}</span><b>{euro(tf.fatturato)}</b><Variazione ora={tf.fatturato} prima={tu.fatturato} /><small>resta {euro(tf.resta)} ({tf.resta >= tu.resta ? "+" : ""}{euro(tf.resta - tu.resta)})</small></div>
       </div>
 
       <div className="cns-grafico">
@@ -124,12 +133,12 @@ export default function Andamenti({ storico, parametri, onParametri }: {
 
       <div className="cns-scorri">
         <table className="cns-tabella">
-          <thead><tr><th></th><th>12 mesi prima</th><th>Ultimi 12 mesi</th><th>Previsione</th></tr></thead>
+          <thead><tr><th></th><th>12 mesi prima</th><th>Ultimi 12 mesi</th><th>Previsione</th>{conScenario && <th className="scen">Con lo scenario</th>}</tr></thead>
           <tbody>
             {([["Fatturato", "fatturato"], ["Acquisti dai fornitori", "acquisti"], ["Spese aziendali", "spese"], ["Resta", "resta"]] as const).map(([et, k]) => (
-              <tr key={k} className={k === "resta" ? "tot" : ""}><td>{et}</td><td>{euro(tp[k])}</td><td>{euro(tu[k])}</td><td>{euro(tf[k])}</td></tr>
+              <tr key={k} className={k === "resta" ? "tot" : ""}><td>{et}</td><td>{euro(tp[k])}</td><td>{euro(tu[k])}</td><td>{euro(ts[k])}</td>{conScenario && <td className="scen">{euro(tf[k])} <Variazione ora={tf[k]} prima={ts[k]} inverso={k === "acquisti" || k === "spese"} /></td>}</tr>
             ))}
-            <tr><td>Ore lavorate</td><td>{Math.round(pr.orePrecedenti).toLocaleString("it-IT")}</td><td>{Math.round(pr.oreUltimi).toLocaleString("it-IT")}</td><td>—</td></tr>
+            <tr><td>Ore lavorate</td><td>{Math.round(pr.orePrecedenti).toLocaleString("it-IT")}</td><td>{Math.round(pr.oreUltimi).toLocaleString("it-IT")}</td><td>—</td>{conScenario && <td className="scen">—</td>}</tr>
           </tbody>
         </table>
       </div>

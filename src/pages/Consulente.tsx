@@ -2,30 +2,32 @@ import { useState } from "react";
 import { Lightbulb, MessageCircleQuestion, RefreshCw, Send, Sparkles, TrendingDown, TrendingUp, TriangleAlert, ThumbsUp } from "lucide-react";
 import { supabase } from "../supabase";
 import { usePreferenza } from "../preferenze";
-import Andamenti, { calcolaPrevisione, PARAMETRI_BASE, type Mese, type Parametri } from "../components/Andamenti";
+import Andamenti, { calcolaPrevisione, haModifiche, NESSUNA_MODIFICA, PARAMETRI_BASE, type Mese, type Modifiche, type Parametri } from "../components/Andamenti";
 
 // Domande pronte: con i parametri che si possono cambiare; il testo va al consulente con i numeri
-type Domanda = { id: string; icona: string; titolo: string; par: { k: string; et: string; def: number }[]; testo: (v: Record<string, number>) => string };
+// voce: come entra nello scenario composto; effetto: cosa cambia nella previsione (se si può calcolare)
+type Domanda = { id: string; icona: string; titolo: string; par: { k: string; et: string; def: number }[]; testo: (v: Record<string, number>) => string;
+  voce: (v: Record<string, number>) => string; effetto?: (v: Record<string, number>, r: Record<string, unknown>) => Partial<Modifiche> };
 const DOMANDE: Domanda[] = [
-  { id: "previsione", icona: "🔮", titolo: "Come andrà il prossimo anno?", par: [],
+  { id: "previsione", icona: "🔮", titolo: "Come andrà il prossimo anno?", par: [], voce: () => "valuta i mesi deboli e i rischi del prossimo anno",
     testo: () => "Guarda lo storico mese per mese e la previsione calcolata con i miei parametri (previsione_calcolata). Come andrà il prossimo anno? Dimmi in modo molto chiaro: il risultato previsto, i mesi deboli, i 3 rischi più grossi e le 3 cose da fare subito per migliorarlo." },
-  { id: "tariffa", icona: "💶", titolo: "Se alzo la tariffa oraria…", par: [{ k: "euro", et: "di € all'ora", def: 5 }],
+  { id: "tariffa", icona: "💶", titolo: "Se alzo la tariffa oraria…", par: [{ k: "euro", et: "di € all'ora", def: 5 }], voce: (v) => `alzo la tariffa oraria di ${v.euro} € all'ora`, effetto: (v) => ({ tariffa: v.euro }),
     testo: (v) => `Se aumento la tariffa oraria di ${v.euro} € all'ora, quanto fatturo in più in un anno con le ore degli ultimi 12 mesi? Quanto rischio di perdere in clienti? Conviene? Fammi il conto.` },
-  { id: "obiettivo", icona: "🎯", titolo: "Voglio arrivare a un obiettivo", par: [{ k: "euro", et: "€ che restano all'anno", def: 50000 }],
+  { id: "obiettivo", icona: "🎯", titolo: "Voglio arrivare a un obiettivo", par: [{ k: "euro", et: "€ che restano all'anno", def: 50000 }], voce: (v) => `voglio che restino ${v.euro.toLocaleString("it-IT")} € all'anno: dimmi se ci arrivo e cosa manca`,
     testo: (v) => `Voglio che in un anno restino ${v.euro.toLocaleString("it-IT")} € (fatturato meno acquisti e spese). Quanto devo fatturare? Quante ore in più o quanto aumento dei prezzi serve? Dammi un piano semplice, con il fatturato da fare ogni mese.` },
-  { id: "risparmio", icona: "✂️", titolo: "Dove taglio le spese?", par: [{ k: "euro", et: "€ da risparmiare all'anno", def: 5000 }],
+  { id: "risparmio", icona: "✂️", titolo: "Dove taglio le spese?", par: [{ k: "euro", et: "€ da risparmiare all'anno", def: 5000 }], voce: (v) => `taglio ${v.euro.toLocaleString("it-IT")} € di spese all'anno`, effetto: (v) => ({ taglio: v.euro }),
     testo: (v) => `Voglio risparmiare ${v.euro.toLocaleString("it-IT")} € all'anno. Su quali spese aziendali e acquisti posso tagliare, voce per voce, con quanto si risparmia su ognuna?` },
-  { id: "clienti", icona: "📉", titolo: "Quali clienti stanno calando?", par: [],
+  { id: "clienti", icona: "📉", titolo: "Quali clienti stanno calando?", par: [{ k: "perc", et: "% del lavoro perso da recuperare", def: 50 }], voce: (v) => `richiamo i clienti in calo e ne recupero il ${v.perc}% del lavoro perso`, effetto: (v, r) => ({ extraFatturato: ((r.clienti_in_calo as { anno_prima: number; ultimi_12_mesi: number }[] | undefined) ?? []).reduce((t, c) => t + (c.anno_prima - c.ultimi_12_mesi), 0) * v.perc / 100 }),
     testo: () => "Guarda clienti_in_calo e clienti_principali: quali clienti lavorano meno con noi rispetto all'anno prima? Chi devo richiamare per primo e cosa gli propongo (manutenzioni, contratti, controlli)?" },
-  { id: "tecnici", icona: "👷", titolo: "Come vanno i tecnici?", par: [{ k: "euro", et: "costo di un'ora (€)", def: 30 }],
+  { id: "tecnici", icona: "👷", titolo: "Come vanno i tecnici?", par: [{ k: "euro", et: "costo di un'ora (€)", def: 30 }], voce: (v) => `valuta i tecnici con un costo di ${v.euro} € per ora`,
     testo: (v) => `Per ogni tecnico: ore, interventi e fatturato per ora. Con un costo di ${v.euro} € per ora, chi rende di più e chi di meno? Dove si perdono ore non fatturate e cosa faccio?` },
-  { id: "fornitori", icona: "🏭", titolo: "Quali fornitori rinegoziare?", par: [{ k: "perc", et: "% di sconto da chiedere", def: 5 }],
+  { id: "fornitori", icona: "🏭", titolo: "Quali fornitori rinegoziare?", par: [{ k: "perc", et: "% di sconto da chiedere", def: 5 }], voce: (v) => `ottengo il ${v.perc}% di sconto dai fornitori`, effetto: (v) => ({ sconto: v.perc }),
     testo: (v) => `Se chiedo il ${v.perc}% di sconto ai fornitori da cui compro di più, quanto risparmio in un anno su ognuno? Con chi parto e come lo chiedo?` },
-  { id: "ricarichi", icona: "📦", titolo: "Dove alzo i ricarichi?", par: [{ k: "perc", et: "% di ricarico minimo", def: 30 }],
+  { id: "ricarichi", icona: "📦", titolo: "Dove alzo i ricarichi?", par: [{ k: "perc", et: "% di ricarico minimo", def: 30 }], voce: (v) => `porto il ricarico minimo sui materiali al ${v.perc}%`,
     testo: (v) => `Voglio un ricarico minimo del ${v.perc}% sui materiali. Quali materiali vendo sotto questa soglia e quanto guadagnerei in più in un anno portandoli al ${v.perc}%?` },
-  { id: "mesi", icona: "📅", titolo: "Mesi deboli: come li riempio?", par: [],
+  { id: "mesi", icona: "📅", titolo: "Mesi deboli: come li riempio?", par: [], voce: () => "riempio i mesi deboli con manutenzioni e offerte stagionali",
     testo: () => "Guarda lo storico mese per mese degli ultimi anni: quali sono i mesi deboli e quelli forti? Cosa posso proporre e quando (manutenzioni caldaie, climatizzatori, fotovoltaico, contratti) per riempire i mesi deboli?" },
-  { id: "crediti", icona: "📬", titolo: "Chi devo sollecitare?", par: [],
+  { id: "crediti", icona: "📬", titolo: "Chi devo sollecitare?", par: [], voce: () => "sollecito i crediti vecchi",
     testo: () => "Guarda i crediti da incassare: quanto c'è da incassare, quanto è vecchio di più di 90 giorni e quali clienti devo sollecitare per primi? Come imposto i pagamenti per non avere più crediti vecchi?" },
 ];
 
@@ -215,6 +217,17 @@ export default function Consulente() {
   const [parametri, setParametri] = usePreferenza<Parametri>("consulente_parametri", PARAMETRI_BASE);
   const [valoriDomande, setValoriDomande] = usePreferenza<Record<string, Record<string, number>>>("consulente_domande", {});
   const [aperta, setAperta] = useState<string | null>(null);
+  // Scenario: domande scelte insieme, con i loro numeri, per vedere come cambia il prospetto
+  // (le preferenze si salvano come oggetto: l'elenco sta in "scelte")
+  const [prefScenario, setPrefScenario] = usePreferenza<{ scelte: string[] }>("consulente_scenario", { scelte: [] });
+  const scenario = Array.isArray(prefScenario.scelte) ? prefScenario.scelte : [];
+  const setScenario = (f: (l: string[]) => string[]) => setPrefScenario((x) => ({ ...x, scelte: f(Array.isArray(x.scelte) ? x.scelte : []) }));
+  const valoriDi = (q: Domanda) => ({ ...Object.fromEntries(q.par.map((x) => [x.k, x.def])), ...valoriDomande[q.id] }) as Record<string, number>;
+  const nelloScenario = DOMANDE.filter((q) => scenario.includes(q.id));
+  const modifiche: Modifiche = nelloScenario.reduce((m, q) => {
+    const e = q.effetto?.(valoriDi(q), salvata.riepilogo ?? {}) ?? {};
+    return { tariffa: m.tariffa + (e.tariffa ?? 0), taglio: m.taglio + (e.taglio ?? 0), sconto: m.sconto + (e.sconto ?? 0), extraFatturato: m.extraFatturato + (e.extraFatturato ?? 0) };
+  }, NESSUNA_MODIFICA);
   const storico = salvata.riepilogo?.storico_mensile_36_mesi as Record<string, Mese> | undefined;
 
   const chiama = async (body: Record<string, unknown>) => {
@@ -287,12 +300,15 @@ export default function Consulente() {
     setErrore(""); setInCorso(true); setStato("Il consulente sta rispondendo…");
     try {
       const st = riepilogo.storico_mensile_36_mesi as Record<string, Mese>;
-      const pr = calcolaPrevisione(st, parametri);
+      const pr = calcolaPrevisione(st, parametri, modifiche);
+      const senza = calcolaPrevisione(st, parametri);
       const previsione_calcolata = {
         parametri_del_titolare: { crescita_lavoro_percento: pr.crescita, aumento_miei_prezzi_percento: parametri.prezzi, aumento_prezzi_fornitori_percento: parametri.fornitori, aumento_spese_fisse_percento: parametri.fisse },
         tendenza_ultimo_anno_percento: pr.tendenza,
         metodo: "Ogni mese futuro = stesso mese dell'ultimo anno × crescita del lavoro × aumenti di prezzo",
-        totali_12_mesi_prima: pr.totalePrecedenti, totali_ultimi_12_mesi: pr.totaleUltimi, totali_previsti_prossimi_12_mesi: pr.totalePrevisto,
+        totali_12_mesi_prima: pr.totalePrecedenti, totali_ultimi_12_mesi: pr.totaleUltimi, totali_previsti_prossimi_12_mesi: senza.totalePrevisto,
+        ...(haModifiche(modifiche) ? { scenario_del_titolare: nelloScenario.map((q) => q.voce(valoriDi(q))), modifiche_calcolate: modifiche,
+          totali_previsti_con_lo_scenario: pr.totalePrevisto } : {}),
         mesi_previsti: pr.previsti,
       };
       const { risposta } = await chiama({ riepilogo: { ...riepilogo, previsione_calcolata }, analisi: salvata.analisi, domanda: d });
@@ -320,22 +336,24 @@ export default function Consulente() {
       {storico ? (
         <>
           <h2 className="cns-titolo"><TrendingUp size={18} /> Andamenti e previsione</h2>
-          <Andamenti storico={storico} parametri={parametri} onParametri={setParametri} />
+          <Andamenti storico={storico} parametri={parametri} onParametri={setParametri} modifiche={modifiche} />
         </>
       ) : (
         <p className="cns-invito">📈 Premi <b>Aggiorna i numeri</b> per vedere gli andamenti mese per mese e la previsione del prossimo anno (non usa l'IA, è immediato).</p>
       )}
 
       <h2 className="cns-titolo"><MessageCircleQuestion size={18} /> Domande pronte</h2>
-      <p className="piccolo">Scegli una domanda, cambia i numeri se vuoi e premi Chiedi: il consulente risponde con i tuoi dati (e con i parametri della previsione).</p>
+      <p className="piccolo">Apri una domanda, cambia i numeri e chiedi solo quella, oppure mettine più di una nello <b>scenario</b> e chiedi come cambia il prospetto con tutte le modifiche insieme.</p>
       <div className="cns-domande">
         {DOMANDE.map((q) => {
-          const v = { ...Object.fromEntries(q.par.map((x) => [x.k, x.def])), ...valoriDomande[q.id] };
+          const v = valoriDi(q);
           const aperto = aperta === q.id;
+          const dentro = scenario.includes(q.id);
+          const conNumeri = q.par.length ? ` (${q.par.map((x) => `${x.et}: ${v[x.k].toLocaleString("it-IT")}`).join(", ")})` : "";
           return (
-            <div key={q.id} className={`cns-domanda-pronta${aperto ? " aperta" : ""}`}>
-              <button type="button" className="cns-dp-titolo" onClick={() => (q.par.length ? setAperta(aperto ? null : q.id) : chiedi(q.testo(v), `${q.icona} ${q.titolo}`))} disabled={inCorso && !q.par.length}>
-                <span>{q.icona}</span> {q.titolo}
+            <div key={q.id} className={`cns-domanda-pronta${aperto ? " aperta" : ""}${dentro ? " nello-scenario" : ""}`}>
+              <button type="button" className="cns-dp-titolo" onClick={() => setAperta(aperto ? null : q.id)}>
+                <span>{q.icona}</span> {q.titolo}{dentro && <span className="cns-dp-segno">nello scenario</span>}
               </button>
               {aperto && (
                 <div className="cns-dp-param">
@@ -344,8 +362,11 @@ export default function Consulente() {
                       <input type="number" value={v[x.k]} onChange={(e) => setValoriDomande((o) => ({ ...o, [q.id]: { ...v, [x.k]: Number(e.target.value) } }))} />
                     </label>
                   ))}
-                  <button type="button" className="btn blu" disabled={inCorso} onClick={() => chiedi(q.testo(v), `${q.icona} ${q.titolo} (${q.par.map((x) => `${x.et}: ${v[x.k].toLocaleString("it-IT")}`).join(", ")})`)}>
-                    <Send size={15} /> Chiedi
+                  <button type="button" className="btn blu" disabled={inCorso} onClick={() => chiedi(q.testo(v), `${q.icona} ${q.titolo}${conNumeri}`)}>
+                    <Send size={15} /> Chiedi solo questa
+                  </button>
+                  <button type="button" className={`btn ${dentro ? "grigio" : "giallo"}`} onClick={() => setScenario((l) => (dentro ? l.filter((x) => x !== q.id) : [...l, q.id]))}>
+                    {dentro ? "✕ Togli dallo scenario" : "➕ Metti nello scenario"}
                   </button>
                 </div>
               )}
@@ -353,6 +374,31 @@ export default function Consulente() {
           );
         })}
       </div>
+
+      <div className={`cns-scenario${nelloScenario.length ? "" : " vuoto"}`}>
+        <h3>🧩 Il tuo scenario per il prossimo anno</h3>
+        {nelloScenario.length ? (
+          <>
+            <ol>{nelloScenario.map((q) => (
+              <li key={q.id}><span>{q.icona} {q.voce(valoriDi(q))}</span>
+                {!q.effetto && <small> (lo stima il consulente)</small>}
+                <button type="button" className="link" onClick={() => setAperta(q.id)}>cambia</button>
+                <button type="button" className="link rosso" onClick={() => setScenario((l) => l.filter((x) => x !== q.id))}>togli</button>
+              </li>
+            ))}</ol>
+            {haModifiche(modifiche) && <p className="piccolo">Le modifiche che si possono calcolare sono già nel grafico, nei riquadri e nella colonna <b>Con lo scenario</b> della tabella qui sopra.</p>}
+            <div className="cns-scenario-piede">
+              <button type="button" className="btn blu" disabled={inCorso} onClick={() => chiedi(
+                `Ho composto questo scenario per il prossimo anno, con tutte queste modifiche INSIEME:\n${nelloScenario.map((q, i) => `${i + 1}. ${q.voce(valoriDi(q))}`).join("\n")}\n\nUsa lo storico, la previsione senza modifiche e quella con lo scenario (previsione_calcolata). Dimmi in modo molto chiaro: come cambia il prospetto del prossimo anno (fatturato, costi, quanto resta) rispetto a senza modifiche, quanto vale ogni modifica da sola, cosa conviene davvero fare, i rischi e in che ordine farle. Stima tu le voci che non sono calcolate.`,
+                `🧩 Come cambia il prospetto con lo scenario: ${nelloScenario.map((q) => q.voce(valoriDi(q))).join("; ")}`)}>
+                <Sparkles size={15} /> Chiedi come cambia il prospetto
+              </button>
+              <button type="button" className="link" onClick={() => setScenario(() => [])}>Svuota lo scenario</button>
+            </div>
+          </>
+        ) : <p className="piccolo">Apri le domande qui sopra, imposta i numeri e premi <b>Metti nello scenario</b>: puoi metterne insieme quante vuoi (es. alzo la tariffa + sconto dai fornitori + taglio le spese) e chiedere al consulente come cambia il prospetto con tutte le modifiche insieme.</p>}
+      </div>
+
       {chat.map((c, i) => (
         <div key={i} className="cns-chat"><p className="cns-domanda">{c.d}</p><div className="cns-risposta">{c.r}</div></div>
       ))}
