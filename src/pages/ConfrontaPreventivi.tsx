@@ -7,6 +7,7 @@ import { useAuth } from "../auth";
 import { testoRiferimento } from "../components/SceltaPreventivo";
 import { mettiInMagazzino } from "../mettiInMagazzino";
 import { usePreferenza } from "../preferenze";
+import { useCostoOrario } from "../costoOrario";
 import AccorpaInterventi from "../components/AccorpaInterventi";
 
 // Confronta preventivi (solo titolari e amministrazione): un preventivo e tutti i rapportini che lo hanno come
@@ -106,7 +107,7 @@ export default function ConfrontaPreventivi() {
   // Cosa si accorpa: preventivi (con i loro rapportini) o interventi di un cliente scelti uno per uno
   const [modo, setModo] = useState<"preventivi" | "interventi">("preventivi");
   // Costo di un'ora di lavoro scritto a mano (vale per tutti i confronti); vuoto = la tariffa del preventivo
-  const [costoOra, setCostoOra] = usePreferenza<{ euro: number | null }>("confronto_costo_orario", { euro: null });
+  const [costoOra, setCostoOra] = useCostoOrario();
   const [scheda, setScheda] = useState<{ sezione: string; valori: Record<string, unknown> } | null>(null);
   const [abbinamenti, setAbbinamenti] = useState<Abbinamenti>({});
   // Finestra di abbinamento: da un materiale del preventivo ("prev") o da uno messo non preventivato ("messo")

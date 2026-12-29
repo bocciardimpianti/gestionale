@@ -49,7 +49,7 @@ export default function ImpiantiTipo() {
     <div className="pagina-impianti">
       <div className="testata"><h1>Impianti tipo</h1></div>
       <p className="piccolo">Le <b>voci</b> (presa, interruttore, punto acqua…) con il loro <b>prezzo a punto</b>; il <b>kit di materiali</b> è facoltativo: serve per sapere cosa ordinare e, se il prezzo a punto è vuoto, il prezzo si calcola dal kit. Gli <b>ambienti tipo</b> (Cucina, Camera…) sono le stanze già pronte da inserire nel preventivo guidato.</p>
-      <Tariffe />
+      <p className="piccolo">Le tariffe orarie della manodopera ora sono in <a href="#/admin/tariffe">Amministrazione → Tariffe e costi orari</a>.</p>
 
       <div className="scelta-vista-ddt tipi-impianto">
         {(Object.keys(NOMI_TIPO) as TipoImpianto[]).map((t) => (
@@ -433,7 +433,7 @@ function Lavori({ tipo, lavori, errore, esegui }: { tipo: TipoImpianto; lavori: 
 }
 
 // Tariffe orarie dei preventivi: in ogni sezione del foglio si sceglie quale usare
-function Tariffe() {
+export function Tariffe({ titolo = "Tariffe orarie" }: { titolo?: string }) {
   const [tariffe, setTariffe] = useState<TariffaPreventivo[]>([]);
   const [errore, setErrore] = useState("");
   const carica = useCallback(() => {
@@ -448,10 +448,10 @@ function Tariffe() {
   const salva = (id: number, campi: Record<string, unknown>) => esegui(supabase.from("tariffe_preventivo").update(campi).eq("id", id));
   return (
     <section className="riquadro-chiamata">
-      <h2>Tariffe orarie</h2>
+      <h2>{titolo}</h2>
       <p className="piccolo">Le tariffe della manodopera. Nel preventivo guidato ogni sezione (Camera, Caldaia…) può usare la sua; la <b>predefinita</b> è quella proposta per quel tipo di impianto. I preventivi già fatti tengono la tariffa di quando li hai fatti.</p>
       {errore && <p className="errore">{errore}</p>}
-      <table className="griglia tabella-voci">
+      <div className="tc-scorri"><table className="griglia tabella-voci">
         <thead><tr><th>Tariffa</th><th>€ / ora</th><th>Per</th><th>Predefinita</th><th>Attiva</th><th /></tr></thead>
         <tbody>
           {tariffe.map((t) => (
@@ -478,7 +478,7 @@ function Tariffe() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <button className="btn blu" onClick={() => {
         const nome = prompt("Nome della tariffa (es. Tecnico specializzato, Reperibilità festiva):")?.trim();
         if (!nome) return;

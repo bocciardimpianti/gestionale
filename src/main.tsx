@@ -9,6 +9,7 @@ import CambioPassword from "./pages/CambioPassword";
 import Utenti from "./pages/admin/Utenti";
 import Registro from "./pages/admin/Registro";
 import DirittoChiamata from "./pages/admin/DirittoChiamata";
+import TariffeCosti from "./pages/admin/TariffeCosti";
 import MaterialiTecnici from "./pages/admin/MaterialiTecnici";
 import ImpiantiTipo from "./pages/admin/ImpiantiTipo";
 import PreventivoGuidato from "./pages/PreventivoGuidato";
@@ -78,6 +79,7 @@ function Struttura() {
         {admin && <Route path="/admin/utenti" element={<Utenti />} />}
         {admin && <Route path="/admin/registro" element={<Registro />} />}
         {admin && <Route path="/admin/chiamata" element={<DirittoChiamata />} />}
+        {admin && <Route path="/admin/tariffe" element={<TariffeCosti />} />}
         {admin && <Route path="/admin/materiali-tecnici" element={<MaterialiTecnici />} />}
         {admin && <Route path="/admin/impianti-tipo" element={<ImpiantiTipo />} />}
         {puo("preventivi", "creare") && <Route path="/preventivo-guidato" element={<PreventivoGuidato />} />}

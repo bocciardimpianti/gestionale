@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Lightbulb, MessageCircleQuestion, RefreshCw, Send, Sparkles, TrendingDown, TrendingUp, TriangleAlert, ThumbsUp } from "lucide-react";
 import { supabase } from "../supabase";
 import { usePreferenza } from "../preferenze";
+import { useCostoOrario } from "../costoOrario";
 import Pronostico from "../components/Pronostico";
 import Andamenti, { calcolaPrevisione, haModifiche, NESSUNA_MODIFICA, PARAMETRI_BASE, type Mese, type Modifiche, type Parametri } from "../components/Andamenti";
 
@@ -211,7 +212,7 @@ async function raccogliNumeri(costoOra: number | null) {
 
 export default function Consulente() {
   const [salvata, setSalvata] = usePreferenza<Salvata>("consulente_analisi", { analisi: null, quando: null, riepilogo: null });
-  const [costoOra] = usePreferenza<{ euro: number | null }>("confronto_costo_orario", { euro: null });
+  const [costoOra] = useCostoOrario();
   const [stato, setStato] = useState("");
   const [errore, setErrore] = useState("");
   const [domanda, setDomanda] = useState("");

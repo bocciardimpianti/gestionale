@@ -6,7 +6,7 @@ import {
   LogOut, Menu, MessageCircle, Monitor, Paperclip, PieChart, Puzzle, RefreshCw, Rocket, ScrollText,
   Search, Settings, Smartphone, Star, Type, User, UserRound, Users, Wrench, X, type LucideIcon,
   ChevronDown, MapPin, PackageSearch, PanelLeftClose, PanelLeftOpen, Plus, Snowflake, Zap,
-  FileStack, FolderOpen, ArrowLeftRight, Sparkles, ListTodo, ShieldCheck,
+  FileStack, FolderOpen, ArrowLeftRight, Sparkles, ListTodo, ShieldCheck, Euro,
 } from "lucide-react";
 import TavolozzaComandi, { type Comando } from "./components/TavolozzaComandi";
 import { ARCHIVI } from "./archivi";
@@ -56,7 +56,7 @@ export const COLORI_ICONE: Record<string, string> = {
   ddt_acquisto: "#b39ddb", materiali: "#ffca28",
   scadenziario: "#4db6ac", conti_clienti: "#ef9a9a", confronta_preventivi: "#b39ddb", consulente: "#ffd54f", controlli: "#81c784", bacheca: "#ff8a65", spese_aziendali: "#ffb74d", fgas: "#80deea",
   preventivi_fornitori: "#ffab91", progetti_documenti: "#9fa8da",
-  "admin/utenti": "#90caf9", "admin/materiali-tecnici": "#ffb300", "admin/chiamata": "#ef5350",
+  "admin/utenti": "#90caf9", "admin/materiali-tecnici": "#ffb300", "admin/chiamata": "#ef5350", "admin/tariffe": "#a5d6a7",
   "admin/impianti-tipo": "#fff176", "admin/registro": "#bcaaa4",
 };
 
@@ -217,13 +217,14 @@ export default function Layout({ children }: { children: ReactNode }) {
       voci: [
         { chiave: "admin/utenti", etichetta: "Utenti, permessi e tecnici", gruppo: "", ordine: 0 },
         { chiave: "admin/materiali-tecnici", etichetta: "Materiali per tecnico", gruppo: "", ordine: 0 },
+        { chiave: "admin/tariffe", etichetta: "Tariffe e costi orari", gruppo: "", ordine: 0 },
         { chiave: "admin/chiamata", etichetta: "Diritto di chiamata", gruppo: "", ordine: 0 },
         { chiave: "admin/impianti-tipo", etichetta: "Impianti tipo (preventivi)", gruppo: "", ordine: 0 },
         { chiave: "admin/registro", etichetta: "Registro attività", gruppo: "", ordine: 0 },
       ],
     });
   }
-  const iconaAdmin: Record<string, LucideIcon> = { "admin/utenti": Users, "admin/registro": ScrollText, "admin/chiamata": MapPin, "admin/materiali-tecnici": PackageSearch, "admin/impianti-tipo": Zap };
+  const iconaAdmin: Record<string, LucideIcon> = { "admin/utenti": Users, "admin/registro": ScrollText, "admin/chiamata": MapPin, "admin/tariffe": Euro, "admin/materiali-tecnici": PackageSearch, "admin/impianti-tipo": Zap };
   const percorso = (chiave: string) => (chiave === "home" ? "/" : chiave.startsWith("admin/") ? `/${chiave}` : `/s/${chiave}`);
 
   // Voci di "Vai a…": tutte le sezioni del menu, i "Nuovo…" permessi e alcune azioni
