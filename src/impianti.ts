@@ -93,7 +93,8 @@ export const manodopera = (a: AmbienteFoglio, predefinita?: TariffaFoglio) =>
   (a.ore ?? 0) > 0 ? [{ nome: `Manodopera – ${tariffaDi(a, predefinita).nome}`, unita: "ore", quantita: a.ore!, prezzo: tariffaDi(a, predefinita).prezzo, materiale_id: null }] : [];
 
 // ---- Tariffe orarie dei preventivi ----
-export type TariffaPreventivo = { id: number; nome: string; prezzo_ora: number; tipo: TipoImpianto | null; predefinita: boolean; ordine: number; attiva: boolean };
+export type TariffaPreventivo = { id: number; nome: string; prezzo_ora: number; tipo: TipoImpianto | null; predefinita: boolean; ordine: number; attiva: boolean;
+  segue_tariffa?: string | null }; // tariffa dei rapportini di cui prende il prezzo all'ora (script 0100)
 
 export async function leggiTariffe(): Promise<{ tariffe: TariffaPreventivo[]; manca: boolean }> {
   const { data, error } = await supabase.from("tariffe_preventivo").select("*").order("ordine").order("id");

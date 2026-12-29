@@ -16,12 +16,15 @@ const testo = (v: number | null) => (v == null ? "" : String(v).replace(".", ","
 const euro = (v: number) => v.toLocaleString("it-IT", { style: "currency", currency: "EUR" });
 
 export default function TariffeCosti() {
+  // Cambiato un prezzo in un riquadro: l'altro si rilegge (tariffe dei preventivi collegate a quelle dei rapportini)
+  const [versione, setVersione] = useState(0);
+  const cambiato = () => setVersione((v) => v + 1);
   return (
     <div className="pagina-tariffe">
       <div className="testata"><h1>Tariffe e costi orari</h1></div>
       <p className="piccolo">Qui c'è tutto quello che riguarda il prezzo e il costo di un'ora di lavoro. I documenti già fatti tengono i prezzi di quando li hai fatti.</p>
-      <TariffeRapportini />
-      <TariffePreventivi titolo="Preventivi: manodopera" />
+      <TariffeRapportini versione={versione} onCambia={cambiato} />
+      <TariffePreventivi titolo="Preventivi: manodopera" versione={versione} onCambia={cambiato} />
       <CostoOrario />
       <section className="riquadro-chiamata">
         <h2>Diritto di chiamata per distanza</h2>
@@ -32,22 +35,26 @@ export default function TariffeCosti() {
 }
 
 // Tariffe dei rapportini: scegliendo la tariffa nel rapportino si compilano diritto di chiamata, fissa, oraria e km
-function TariffeRapportini() {
+function TariffeRapportini({ versione, onCambia }: { versione: number; onCambia: () => void }) {
   const [tariffe, setTariffe] = useState<TariffaRapportino[]>([]);
+  const [collegate, setCollegate] = useState<{ nome: string; segue_tariffa: string | null }[]>([]);
   const [errore, setErrore] = useState("");
   const carica = useCallback(() => {
     supabase.from("tariffe").select("*").order("ordine").order("nome").then(({ data, error }) => {
       if (error) setErrore(error.message);
       setTariffe((data ?? []) as TariffaRapportino[]);
     });
+    supabase.from("tariffe_preventivo").select("nome, segue_tariffa").not("segue_tariffa", "is", null)
+      .then(({ data, error }) => setCollegate(error ? [] : (data ?? []) as { nome: string; segue_tariffa: string | null }[]));
   }, []);
-  useEffect(() => { carica(); }, [carica]);
+  useEffect(() => { carica(); }, [carica, versione]);
   const salva = async (nome: string, campi: Partial<TariffaRapportino>) => {
     const { error } = await supabase.from("tariffe").update(campi).eq("nome", nome);
     if (error) setErrore(error.message.includes("duplicate") ? "Esiste già una tariffa con questo nome" : error.message);
     // Rinominata: i rapportini che la usavano la seguono
     else if (campi.nome && campi.nome !== nome) await supabase.from("rapporti").update({ tariffa: campi.nome }).eq("tariffa", nome);
     carica();
+    onCambia();
   };
   const campoEuro = (t: TariffaRapportino, k: keyof TariffaRapportino, etichetta: string) => (
     <label>{etichetta}<span className="tc-euro"><input inputMode="decimal" defaultValue={testo(t[k] as number | null)} key={`${t.nome}-${k}-${t[k]}`}
@@ -70,6 +77,9 @@ function TariffeRapportini() {
                 carica();
               }}><Trash2 size={16} /></button>
             </div>
+            {collegate.some((c) => c.segue_tariffa === t.nome) && (
+              <p className="tc-usata">🔗 Il prezzo all'ora vale anche nei preventivi: {collegate.filter((c) => c.segue_tariffa === t.nome).map((c) => c.nome).join(", ")}</p>
+            )}
             <div className="tc-campi">
               {campoEuro(t, "tariffa_oraria", "€ all'ora")}
               {campoEuro(t, "diritto_chiamata", "Diritto di chiamata")}

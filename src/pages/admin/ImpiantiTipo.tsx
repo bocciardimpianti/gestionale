@@ -433,17 +433,22 @@ function Lavori({ tipo, lavori, errore, esegui }: { tipo: TipoImpianto; lavori: 
 }
 
 // Tariffe orarie dei preventivi: in ogni sezione del foglio si sceglie quale usare
-export function Tariffe({ titolo = "Tariffe orarie" }: { titolo?: string }) {
+export function Tariffe({ titolo = "Tariffe orarie", versione = 0, onCambia }: { titolo?: string; versione?: number; onCambia?: () => void }) {
   const [tariffe, setTariffe] = useState<TariffaPreventivo[]>([]);
   const [errore, setErrore] = useState("");
+  // Tariffe dei rapportini da seguire (prezzo all'ora collegato, script 0100)
+  const [rapportini, setRapportini] = useState<{ nome: string; tariffa_oraria: number | null }[]>([]);
   const carica = useCallback(() => {
     leggiTariffe().then(({ tariffe: t, manca }) => { setTariffe(manca ? [] : t); setErrore(manca ? "Esegui su Supabase lo script 0035_tariffe_preventivo.sql" : ""); });
+    supabase.from("tariffe").select("nome, tariffa_oraria").order("ordine").then(({ data }) => setRapportini((data ?? []) as { nome: string; tariffa_oraria: number | null }[]));
   }, []);
-  useEffect(() => { carica(); }, [carica]);
+  useEffect(() => { carica(); }, [carica, versione]);
+  const collegabile = tariffe.some((t) => "segue_tariffa" in t);
   const esegui = async (p: PromiseLike<{ error: { message: string } | null }>) => {
     const { error } = await p;
     if (error) setErrore(error.message.includes("duplicate") ? "Esiste già una tariffa con questo nome" : error.message);
     carica();
+    onCambia?.();
   };
   const salva = (id: number, campi: Record<string, unknown>) => esegui(supabase.from("tariffe_preventivo").update(campi).eq("id", id));
   return (
@@ -451,13 +456,22 @@ export function Tariffe({ titolo = "Tariffe orarie" }: { titolo?: string }) {
       <h2>{titolo}</h2>
       <p className="piccolo">Le tariffe della manodopera. Nel preventivo guidato ogni sezione (Camera, Caldaia…) può usare la sua; la <b>predefinita</b> è quella proposta per quel tipo di impianto. I preventivi già fatti tengono la tariffa di quando li hai fatti.</p>
       {errore && <p className="errore">{errore}</p>}
+      {!collegabile && tariffe.length > 0 && <p className="piccolo">Per collegare queste tariffe a quelle dei rapportini esegui su Supabase lo script 0100_tariffe_collegate.sql.</p>}
       <div className="tc-scorri"><table className="griglia tabella-voci">
-        <thead><tr><th>Tariffa</th><th>€ / ora</th><th>Per</th><th>Predefinita</th><th>Attiva</th><th /></tr></thead>
+        <thead><tr><th>Tariffa</th>{collegabile && <th>Prezzo preso da</th>}<th>€ / ora</th><th>Per</th><th>Predefinita</th><th>Attiva</th><th /></tr></thead>
         <tbody>
           {tariffe.map((t) => (
             <tr key={t.id} className={t.attiva ? "" : "spenta"}>
               <td><input defaultValue={t.nome} onBlur={(e) => e.target.value.trim() && e.target.value !== t.nome && salva(t.id, { nome: e.target.value.trim() })} /></td>
-              <td><input className="corto destra" inputMode="decimal" defaultValue={String(t.prezzo_ora).replace(".", ",")} onBlur={(e) => { const p = numero(e.target.value || "0"); if (!Number.isNaN(p) && p !== t.prezzo_ora) salva(t.id, { prezzo_ora: p }); }} /> €</td>
+              {collegabile && <td>
+                <select value={t.segue_tariffa ?? ""} title="Il prezzo all'ora segue sempre questa tariffa dei rapportini" onChange={(e) => salva(t.id, { segue_tariffa: e.target.value || null })}>
+                  <option value="">Prezzo suo (scritto qui)</option>
+                  {rapportini.map((r) => <option key={r.nome} value={r.nome}>🔗 Rapportini: {r.nome}</option>)}
+                </select>
+              </td>}
+              <td>{t.segue_tariffa
+                ? <span className="tc-collegato" title={`Si cambia dalla tariffa "${t.segue_tariffa}" dei rapportini`}>{String(t.prezzo_ora).replace(".", ",")} € 🔗</span>
+                : <><input className="corto destra" inputMode="decimal" key={`${t.id}-${t.prezzo_ora}`} defaultValue={String(t.prezzo_ora).replace(".", ",")} onBlur={(e) => { const p = numero(e.target.value || "0"); if (!Number.isNaN(p) && p !== t.prezzo_ora) salva(t.id, { prezzo_ora: p }); }} /> €</>}</td>
               <td>
                 <select value={t.tipo ?? ""} onChange={(e) => salva(t.id, { tipo: e.target.value || null })}>
                   <option value="">Tutti gli impianti</option>

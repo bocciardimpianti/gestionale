@@ -3665,3 +3665,5 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .tc-scorri { overflow-x: auto; }
 .tc-scorri td input:not(.corto) { min-width: 130px; }
 .tc-costo { align-items: flex-start; }
+.tc-usata { margin: -2px 0 8px; font-size: 12.5px; color: #145c69; background: #e2f3f6; border-radius: 6px; padding: 4px 8px; }
+.tc-collegato { display: inline-block; padding: 4px 8px; background: #e2f3f6; border-radius: 6px; color: #145c69; font-weight: 600; white-space: nowrap; }
