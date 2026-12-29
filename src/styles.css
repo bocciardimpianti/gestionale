@@ -3613,3 +3613,37 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .avviso-supera { position: absolute; right: 0; bottom: 100%; white-space: nowrap; font-size: 11px; font-weight: 600; color: #b42318; }
 .conto-ddt-telefono { grid-column: 1 / -1; min-width: 0; }
 .conto-ddt-telefono .conto-ddt { margin-top: 0; }
+/* Controlli */
+.pagina-controlli { max-width: 1100px; }
+.ctl-barra { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.ctl-barra p { flex: 1 1 320px; margin: 0; }
+.ctl-riepilogo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0 14px; }
+.ctl-tessera { padding: 8px 14px; border-radius: 10px; font-size: 14px; border: 1px solid; }
+.ctl-tessera b { font-size: 20px; margin-right: 4px; }
+.ctl-tessera.errore { background: #fdecec; border-color: #f3b8b3; color: #b42318; }
+.ctl-tessera.attenzione { background: #fff6e5; border-color: #f2d199; color: #8a5300; }
+.ctl-tessera.info { background: #eef4fb; border-color: #c4d7ee; color: #2c5a8a; }
+.ctl-tessera.zero { background: #eef8f0; border-color: #bfe3c6; color: #2d7a3a; }
+.ctl-quando { margin-left: auto; }
+.ctl-gruppo h2 { font-size: 17px; margin: 18px 0 8px; }
+.ctl-controllo { border: 1px solid #e2e6e9; border-left: 5px solid #9ccfa6; border-radius: 10px; background: #fff; margin-bottom: 8px; overflow: hidden; }
+.ctl-controllo.errore { border-left-color: #d9342b; }
+.ctl-controllo.attenzione { border-left-color: #ef8c1a; }
+.ctl-controllo.info { border-left-color: #5b8fc9; }
+.ctl-testa { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; background: none; border: 0; text-align: left; cursor: pointer; min-height: 52px; color: inherit; }
+.ctl-testa:disabled { cursor: default; }
+.ctl-ok { color: #2d7a3a; flex: none; }
+.ctl-nome { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.ctl-nome small { color: #6b7880; font-size: 12.5px; }
+.ctl-conta { flex: none; min-width: 34px; text-align: center; padding: 3px 9px; border-radius: 14px; font-weight: 700; font-size: 14px; background: #e6f4e9; color: #2d7a3a; }
+.ctl-conta.errore { background: #d9342b; color: #fff; }
+.ctl-conta.attenzione { background: #ef8c1a; color: #fff; }
+.ctl-conta.info { background: #5b8fc9; color: #fff; }
+.ctl-elenco { list-style: none; margin: 0; padding: 0 12px 10px; }
+.ctl-elenco li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid #eef0f2; flex-wrap: wrap; }
+.ctl-elenco li.nascosto { opacity: .5; }
+.ctl-voce { flex: 1 1 260px; display: flex; flex-direction: column; min-width: 0; font-size: 14px; }
+.ctl-voce span { color: #4a5960; font-size: 13px; }
+.ctl-elenco li.errore .ctl-voce b { color: #b42318; }
+.ctl-azioni { display: flex; gap: 6px; flex: none; }
+.ctl-azioni .btn { text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }

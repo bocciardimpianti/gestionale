@@ -21,6 +21,7 @@ import Agenda from "./pages/Agenda";
 import ContiClienti from "./pages/ContiClienti";
 import ConfrontaPreventivi from "./pages/ConfrontaPreventivi";
 import Consulente from "./pages/Consulente";
+import Controlli from "./pages/Controlli";
 import Bacheca from "./pages/Bacheca";
 import { seguiTastiera } from "./telefono";
 import "./styles.css";
@@ -108,6 +109,7 @@ function PaginaSezione() {
   if (chiave === "conti_clienti") return <ContiClienti />;
   if (chiave === "confronta_preventivi") return <ConfrontaPreventivi />;
   if (chiave === "consulente") return <Consulente />;
+  if (chiave === "controlli") return <Controlli />;
   if (chiave === "bacheca") return <Bacheca />;
   if (chiave === "preventivi_fornitori") return <ElencoProgetti key={chiave} preventivi />;
   if (chiave === "progetti_documenti") return <ElencoProgetti key={chiave} preventivi={false} />;

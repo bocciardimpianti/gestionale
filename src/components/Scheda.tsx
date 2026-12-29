@@ -547,6 +547,26 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         const r = righe.find((x) => Number(x.riga_ddt_id) === id);
         return `• ${String(r?.descrizione ?? "")}: ${qDdt(-restoDi(id))} ${infoDdt[id]?.unita_misura ?? ""} in più (${infoDdt[id]?.ddt ?? ""})`;
       }).join("\n")}\n\nSalvare comunque?`)) return;
+      // Altri controlli prima di salvare: si avvisa, ma si può salvare comunque
+      const avvisi: string[] = [];
+      const ora = (v: unknown) => String(v ?? "").slice(0, 5);
+      const inizio = ora(dati.ora_inizio), fine = ora(dati.ora_fine);
+      if (dati.tecnico_id && dati.data && inizio && fine && fine > inizio) {
+        let q = supabase.from("rapporti").select("id, numero, ora_inizio, ora_fine").eq("tecnico_id", Number(dati.tecnico_id)).eq("data", dataIso(String(dati.data)) ?? String(dati.data))
+          .is("eliminato_il", null).not("ora_inizio", "is", null).not("ora_fine", "is", null);
+        if (!nuovo) q = q.neq("id", Number(valori.id));
+        const { data: stessoGiorno } = await q;
+        for (const x of stessoGiorno ?? []) {
+          const a2 = ora(x.ora_inizio), b2 = ora(x.ora_fine);
+          if (b2 > a2 && a2 < fine && inizio < b2) avvisi.push(`Il tecnico ha già il rapportino n. ${x.numero ?? "?"} dalle ${a2} alle ${b2}: gli orari si sovrappongono.`);
+        }
+      }
+      const imponibile = Number(totali.imponibile ?? dati.imponibile ?? 0);
+      if (Number(dati.totale_ore ?? 0) > 0 && !imponibile && !dati.azzera_imponibile && !dati.considera_totale_preventivo)
+        avvisi.push(`Ci sono ${String(dati.totale_ore)} ore di lavoro ma l'imponibile è 0 €.`);
+      if (dati.pagata && vuoto(dati.data_pagamento)) avvisi.push("È segnato pagato ma manca la data di pagamento.");
+      if (!dati.pagata && !vuoto(dati.data_pagamento)) avvisi.push("C'è la data di pagamento ma non è segnato pagato.");
+      if (avvisi.length && !confirm(`Prima di salvare controlla:\n\n${avvisi.map((x) => "• " + x).join("\n")}\n\nSalvare comunque?`)) return;
     }
     const record: Record<string, unknown> = {};
     for (const c of tuttiCampi.filter((c) => c.tipo !== "titolo" && !(c.solaLettura && c.chiave in totali))) {
