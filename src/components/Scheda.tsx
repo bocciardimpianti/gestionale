@@ -355,7 +355,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
 
   // Materiali presi dai DDT: al salvataggio del rapportino si registra da quale riga di DDT arrivano
   // (così negli altri rapportini compaiono come "Già inserito")
-  const prelieviDdt = useRef<{ riga_ddt_id: number; quantita: number }[]>([]);
+  const prelieviDdt = useRef<{ riga_ddt_id: number; quantita: number; in_magazzino?: number }[]>([]);
   // Materiali scelti da un DDT di acquisto: con il materiale di magazzino (prezzi attuali) o come riga libera
   const RICARICO_STANDARD = 35;
   const aggiungiDaDdt = async (scelti: MaterialeDaDdt[]) => {
@@ -370,14 +370,17 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       const { data: rc } = await supabase.from("righe_ddt_acquisto").select("id, costo, sconto").in("id", libere);
       for (const x of rc ?? []) costi.set(Number(x.id), Math.round(Number(x.costo ?? 0) * (1 - Number(x.sconto ?? 0) / 100) * 10000) / 10000);
     }
-    for (const { riga, quantita } of scelti) {
+    const note: string[] = [];
+    for (const { riga, quantita, inMagazzino } of scelti) {
+      const resto = Math.max(0, Number(riga.quantita ?? 0) - Number(riga.quantita_presa ?? 0) - quantita);
+      if (resto > 0.0005) note.push(`${String(resto).replace(".", ",")} ${riga.unita_misura ?? ""} di ${riga.descrizione ?? ""} ${inMagazzino ? "spostati in magazzino" : "rimasti sul DDT"}`);
       const m = riga.materiale_id ? perId.get(riga.materiale_id) : undefined;
       aggiungiRiga(m ? { ...rigaDaMateriale(m), quantita }
         : { descrizione: riga.descrizione, unita_misura: riga.unita_misura, codice_barre: riga.codice_barre, quantita,
             prezzo: costi.get(riga.id) ?? 0, ricarico: RICARICO_STANDARD });
-      prelieviDdt.current.push({ riga_ddt_id: riga.id, quantita });
+      prelieviDdt.current.push({ riga_ddt_id: riga.id, quantita, ...(inMagazzino ? { in_magazzino: inMagazzino } : {}) });
     }
-    setStato(`Aggiunti ${scelti.length} ${scelti.length === 1 ? "materiale" : "materiali"} dal DDT`);
+    setStato(`Aggiunti ${scelti.length} ${scelti.length === 1 ? "materiale" : "materiali"} dal DDT${note.length ? ` · ${note.join("; ")}` : ""}. Ricorda di salvare.`);
   };
 
   // Telefono: codice a barre letto con la fotocamera

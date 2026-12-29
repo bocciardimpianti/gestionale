@@ -15,14 +15,17 @@ type Ddt = { id: number; data: string; numero_ddt: string | null; fornitore: str
   materiali?: string[] | null }; // primi materiali del DDT, per riconoscerlo senza aprirlo (script 0090)
 // quantita_presa / presa_in: quanto è già stato messo nei rapportini e in quali (script 0038)
 type RigaDdt = { id: number; materiale_id: number | null; codice_barre: string | null; descrizione: string | null; unita_misura: string | null; quantita: number | null;
-  quantita_presa?: number | null; presa_in?: string | null };
-export type MaterialeDaDdt = { riga: RigaDdt; quantita: number };
+  quantita_presa?: number | null; presa_in?: string | null; in_magazzino?: number | null }; // in_magazzino: resto spostato in magazzino (script 0095)
+// inMagazzino: quanto del resto del DDT va spostato in magazzino (il resto non scelto rimane sul DDT)
+export type MaterialeDaDdt = { riga: RigaDdt; quantita: number; inMagazzino?: number };
 
 const numero = (v: string) => Number(v.replace(",", "."));
 const testoQ = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
 const presa = (r: RigaDdt) => Number(r.quantita_presa ?? 0);
 const rimasta = (r: RigaDdt) => Math.max(0, Number(r.quantita ?? 1) - presa(r));
 const tuttaPresa = (r: RigaDdt) => presa(r) > 0 && rimasta(r) <= 0;
+const spostata = (r: RigaDdt) => Number(r.in_magazzino ?? 0);
+const usata = (r: RigaDdt) => Math.max(0, presa(r) - spostata(r)); // messa nei rapportini
 // Fornitore preferito: "MEF" trova anche "MEF s.r.l." e "SPA" anche "S.P.A." (maiuscole, punti, spazi e simboli non contano)
 const semplice = (t: string) => t.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "");
 // Per la ricerca sul server basta la parola più lunga del nome (poi si filtra qui sopra)
@@ -47,6 +50,8 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
   const [righe, setRighe] = useState<RigaDdt[] | null>(null);
   const [scelte, setScelte] = useState<Record<number, string>>({}); // id riga → quantità (presente = spuntata)
   const [inCorso, setInCorso] = useState(false);
+  // Materiali presi solo in parte: cosa fare del resto (id riga → magazzino o rimane sul DDT)
+  const [resti, setResti] = useState<Record<number, "magazzino" | "ddt"> | null>(null);
   // 5 pulsanti con i fornitori preferiti di ciascun utente (salvati nelle sue preferenze)
   const [pref, setPref] = usePreferenza<{ nomi: string[] }>("ddt_fornitori_preferiti", { nomi: [] });
   const preferiti = Array.from({ length: QUANTI_PREFERITI }, (_, j) => String(pref.nomi?.[j] ?? "").trim());
@@ -92,18 +97,28 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
   };
 
   const apri = async (d: Ddt) => {
-    setAperto(d); setRighe(null); setScelte({});
+    setAperto(d); setRighe(null); setScelte({}); setResti(null);
     const { data: r, error } = await supabase.rpc("righe_ddt_per_rapportino", { p_ddt: d.id });
     if (error) { setErrore(error.message); return; }
     setRighe((r ?? []) as RigaDdt[]);
   };
 
   const spuntate = Object.entries(scelte).filter(([, q]) => numero(q) > 0);
+  // Spuntati con meno di quanto rimane sul DDT: es. arrivati 250 m, usati 200 → 50 da decidere
+  const parziali = (righe ?? []).filter((r) => scelte[r.id] !== undefined && numero(scelte[r.id]) > 0 && !tuttaPresa(r) && numero(scelte[r.id]) < rimasta(r) - 0.0005);
+  const avanti = () => {
+    if (parziali.length && !resti) return setResti(Object.fromEntries(parziali.map((r) => [r.id, "ddt" as const])));
+    aggiungi();
+  };
   const aggiungi = async () => {
     if (!righe) return;
     setInCorso(true);
     try {
-      await onAggiungi(spuntate.map(([id, q]) => ({ riga: righe.find((r) => r.id === Number(id))!, quantita: numero(q) })));
+      await onAggiungi(spuntate.map(([id, q]) => {
+        const r = righe.find((x) => x.id === Number(id))!;
+        const resto = Math.max(0, rimasta(r) - numero(q));
+        return { riga: r, quantita: numero(q), inMagazzino: resti?.[r.id] === "magazzino" && resto > 0 ? Math.round(resto * 1000) / 1000 : 0 };
+      }));
       onChiudi();
     } catch (e) {
       setErrore((e as Error).message);
@@ -182,14 +197,37 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
               {errore && <p className="errore">{errore}</p>}
               {!righe && !errore && <p className="piccolo">Caricamento dei materiali…</p>}
               {righe && !righe.length && <p className="vuoto-linguetta">Questo DDT non ha materiali.</p>}
-              {righe && righe.length > 0 && (
+              {resti && (
+                <div className="resti-ddt">
+                  <p><b>Non hai preso tutto.</b> Cosa fai di quello che rimane?</p>
+                  {parziali.map((r) => {
+                    const resto = rimasta(r) - numero(scelte[r.id]);
+                    const um = r.unita_misura ?? "";
+                    return (
+                      <div key={r.id} className="resto-ddt">
+                        <div className="resto-conto">
+                          <b>{r.descrizione}</b>
+                          <span>Sul DDT {testoQ(rimasta(r))} {um} · nel rapportino <b>{scelte[r.id]} {um}</b> · rimangono <b>{testoQ(resto)} {um}</b></span>
+                        </div>
+                        <div className="resto-scelta">
+                          <button type="button" className={resti[r.id] === "ddt" ? "attiva" : ""} onClick={() => setResti({ ...resti, [r.id]: "ddt" })}>
+                            📌 Lasciali sul DDT<small>per un altro lavoro: li ritrovi qui</small></button>
+                          {!!r.materiale_id && <button type="button" className={resti[r.id] === "magazzino" ? "attiva" : ""} onClick={() => setResti({ ...resti, [r.id]: "magazzino" })}>
+                            📦 Spostali in magazzino<small>il DDT risulta chiuso per questo materiale</small></button>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {!resti && righe && righe.length > 0 && (
                 <label className="tutti-ddt">
                   <input type="checkbox" checked={spuntate.length === righe.length}
                     onChange={(e) => setScelte(e.target.checked ? Object.fromEntries(righe.filter((r) => !tuttaPresa(r)).map((r) => [r.id, testoQ(rimasta(r))])) : {})} />
                   Seleziona tutti{righe.some(tuttaPresa) ? " (tranne quelli già inseriti)" : ""}
                 </label>
               )}
-              <div className="righe-ddt">
+              {!resti && <div className="righe-ddt">
                 {righe?.map((r) => {
                   const q = scelte[r.id];
                   return (
@@ -209,9 +247,10 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
                           {r.descrizione}{!r.materiale_id && <span className="piccolo"> (non in magazzino: riga libera)</span>}
                           {presa(r) > 0 && (
                             <span className={`gia-inserito${tuttaPresa(r) ? "" : " in-parte"}`}>
-                              {tuttaPresa(r) ? "✓ Già inserito" : `Già inseriti ${testoQ(presa(r))} su ${testoQ(Number(r.quantita ?? 0))}`}: <TestoConTecnici testo={r.presa_in ?? ""} />
+                              {tuttaPresa(r) ? "✓ Già inserito" : `Usati ${testoQ(usata(r))} su ${testoQ(Number(r.quantita ?? 0))}`}: <TestoConTecnici testo={r.presa_in ?? ""} />
                             </span>
                           )}
+                          {presa(r) > 0 && !tuttaPresa(r) && <span className="resto-sul-ddt">📌 Rimangono {testoQ(rimasta(r))} {r.unita_misura ?? ""} sul DDT</span>}
                         </span>
                       </label>
                       <span className="quantita-ddt">
@@ -222,16 +261,16 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
                     </div>
                   );
                 })}
-              </div>
+              </div>}
             </>
           )}
         </div>
         <div className="finestra-piede">
-          <button type="button" className="btn grigio" onClick={aperto ? () => setAperto(null) : onChiudi}>{aperto ? "Altri DDT" : "Chiudi"}</button>
+          <button type="button" className="btn grigio" onClick={resti ? () => setResti(null) : aperto ? () => setAperto(null) : onChiudi}>{resti ? "Indietro" : aperto ? "Altri DDT" : "Chiudi"}</button>
           <span style={{ flex: 1 }} />
           {aperto && (
-            <button type="button" className="btn blu" disabled={!spuntate.length || inCorso} onClick={aggiungi}>
-              {inCorso ? "Aggiunta…" : `Aggiungi ${spuntate.length || ""} ${spuntate.length === 1 ? "materiale" : "materiali"}`}
+            <button type="button" className="btn blu" disabled={!spuntate.length || inCorso} onClick={resti ? aggiungi : avanti}>
+              {inCorso ? "Aggiunta…" : resti ? "Conferma e aggiungi" : `Aggiungi ${spuntate.length || ""} ${spuntate.length === 1 ? "materiale" : "materiali"}`}
             </button>
           )}
         </div>
