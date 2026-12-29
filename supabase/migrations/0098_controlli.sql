@@ -4,7 +4,7 @@
 -- (qui si dà a Marica Gronchi). Servono gli script 0095-0097. Si può rieseguire.
 -- =====================================================================
 
-insert into public.sezioni (chiave, etichetta, gruppo, ordine) values ('controlli', 'Controlli', 'PAGAMENTI', 160)
+insert into public.sezioni (chiave, etichetta, gruppo, ordine) values ('controlli', 'Controlli', 'ANALISI E CONTROLLI', 620)
 on conflict (chiave) do nothing;
 
 insert into public.permessi (utente_id, sezione, vedere)

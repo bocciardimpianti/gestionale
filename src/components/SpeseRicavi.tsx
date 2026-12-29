@@ -198,7 +198,7 @@ export default function SpeseRicavi() {
               ))}
             </tbody>
           </table></div>
-          <p className="cs-regola">Materiali: quantità × prezzo d'acquisto dei materiali dei rapportini. Salari, spese fisse ed extra: dalla sezione <b>Spese aziendali</b> (menu PAGAMENTI), nel mese della loro data.</p>
+          <p className="cs-regola">Materiali: quantità × prezzo d'acquisto dei materiali dei rapportini. Salari, spese fisse ed extra: dalla sezione <b>Spese aziendali</b> (menu CONTABILITÀ), nel mese della loro data.</p>
           {avviso && <p className="errore">{avviso}</p>}
         </div>
       )}
