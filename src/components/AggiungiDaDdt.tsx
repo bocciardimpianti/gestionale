@@ -106,7 +106,12 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
   const spuntate = Object.entries(scelte).filter(([, q]) => numero(q) > 0);
   // Spuntati con meno di quanto rimane sul DDT: es. arrivati 250 m, usati 200 → 50 da decidere
   const parziali = (righe ?? []).filter((r) => scelte[r.id] !== undefined && numero(scelte[r.id]) > 0 && !tuttaPresa(r) && numero(scelte[r.id]) < rimasta(r) - 0.0005);
+  // Più di quanto rimane sul DDT: si avvisa subito e si chiede conferma (si può volerlo fare comunque)
+  const disponibile = (r: RigaDdt) => (tuttaPresa(r) ? 0 : rimasta(r));
+  const supera = (r: RigaDdt) => scelte[r.id] !== undefined && numero(scelte[r.id]) > disponibile(r) + 0.0005;
   const avanti = () => {
+    const oltre = (righe ?? []).filter(supera);
+    if (oltre.length && !confirm(`Stai prendendo più di quello che rimane sul DDT:\n\n${oltre.map((r) => `• ${r.descrizione}: ${scelte[r.id]} ${r.unita_misura ?? ""} (sul DDT ne rimangono ${testoQ(disponibile(r))})`).join("\n")}\n\nAggiungerli comunque?`)) return;
     if (parziali.length && !resti) return setResti(Object.fromEntries(parziali.map((r) => [r.id, "ddt" as const])));
     aggiungi();
   };
@@ -253,7 +258,8 @@ export default function AggiungiDaDdt({ tecnicoId, data, onAggiungi, onChiudi }:
                           {presa(r) > 0 && !tuttaPresa(r) && <span className="resto-sul-ddt">📌 Rimangono {testoQ(rimasta(r))} {r.unita_misura ?? ""} sul DDT</span>}
                         </span>
                       </label>
-                      <span className="quantita-ddt">
+                      <span className={`quantita-ddt${supera(r) ? " supera" : ""}`}>
+                        {supera(r) && <span className="avviso-supera">⚠ Ne rimangono {testoQ(disponibile(r))}</span>}
                         <input type="text" inputMode="decimal" aria-label="Quantità" value={q ?? testoQ(presa(r) > 0 && !tuttaPresa(r) ? rimasta(r) : Number(r.quantita ?? 0))}
                           onChange={(e) => setScelte((s) => ({ ...s, [r.id]: e.target.value.replace(/[^0-9.,]/g, "") }))} />
                         <span>{r.unita_misura}</span>

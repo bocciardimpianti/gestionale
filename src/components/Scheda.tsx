@@ -256,7 +256,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
   const aggiungiRiga = (extra: Record<string, unknown> = {}) => {
     segna();
     // Rapportino: lo stesso materiale aggiunto di nuovo non fa una seconda riga, si somma la quantità
-    const stesso = (r: Record<string, unknown>) => cfg.sezione === "rapporti" && !!extra.materiale_id && r.materiale_id === extra.materiale_id;
+    // Le righe prese da un DDT restano a sé (si somma solo con la stessa riga dello stesso DDT): così il conto del DDT è giusto
+    const stesso = (r: Record<string, unknown>) => cfg.sezione === "rapporti" && !!extra.materiale_id && r.materiale_id === extra.materiale_id
+      && (r.riga_ddt_id ?? null) === (extra.riga_ddt_id ?? null);
     const gia = righe.findIndex(stesso);
     setRighe((rr) => {
       const i = rr.findIndex(stesso);
@@ -356,6 +358,49 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
   // Materiali presi dai DDT: al salvataggio del rapportino si registra da quale riga di DDT arrivano
   // (così negli altri rapportini compaiono come "Già inserito")
   const prelieviDdt = useRef<{ riga_ddt_id: number; quantita: number; in_magazzino?: number }[]>([]);
+  // Righe del rapportino prese da un DDT (script 0096): quanto è arrivato col DDT e quanto è usato altrove, per il conto istantaneo
+  type InfoDdt = { quantita: number; altrove: number; unita_misura: string | null; ddt: string };
+  const [infoDdt, setInfoDdt] = useState<Record<number, InfoDdt>>({});
+  const [versioneDdt, setVersioneDdt] = useState(0);
+  // Resto da spostare in magazzino al salvataggio (id riga del DDT → scelta)
+  const [restoDdt, setRestoDdt] = useState<Record<number, "magazzino" | "ddt">>({});
+  const idsDdt = cfg.sezione === "rapporti" ? [...new Set(righe.map((r) => Number(r.riga_ddt_id)).filter(Boolean))].sort((a, b) => a - b) : [];
+  const chiaveDdt = idsDdt.join(",");
+  useEffect(() => {
+    if (!chiaveDdt) return;
+    const mancanti = chiaveDdt.split(",").map(Number).filter((id) => !infoDdt[id]);
+    if (!mancanti.length) return;
+    let attivo = true;
+    supabase.rpc("stato_righe_ddt", { p_ids: mancanti, p_rapporto: nuovo ? null : Number(valori.id) }).then(({ data }) => {
+      if (!attivo || !data) return;
+      setInfoDdt((x) => ({ ...x, ...Object.fromEntries((data as ({ id: number } & InfoDdt)[]).map((d) => [Number(d.id), { quantita: Number(d.quantita ?? 0), altrove: Number(d.altrove ?? 0), unita_misura: d.unita_misura, ddt: d.ddt }])) }));
+    });
+    return () => { attivo = false; };
+  }, [chiaveDdt, versioneDdt]); // eslint-disable-line react-hooks/exhaustive-deps
+  const quiDdt = (id: number) => righe.filter((r) => Number(r.riga_ddt_id) === id).reduce((t, r) => t + Number(r.quantita ?? 0), 0);
+  const restoDi = (id: number) => { const inf = infoDdt[id]; return inf ? Math.round((inf.quantita - inf.altrove - quiDdt(id)) * 1000) / 1000 : 0; };
+  const qDdt = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
+  const contoDdt = (r: Record<string, unknown>) => {
+    const id = Number(r.riga_ddt_id);
+    if (!id || cfg.sezione !== "rapporti") return null;
+    const inf = infoDdt[id];
+    if (!inf) return <span className="conto-ddt">📄 Preso da un DDT</span>;
+    const resto = restoDi(id), um = inf.unita_misura ?? "";
+    return (
+      <span className={`conto-ddt${resto < -0.0005 ? " supera" : resto > 0.0005 ? " resta" : " finito"}`} onClick={(e) => e.stopPropagation()}>
+        <span>📄 {inf.ddt}: arrivati {qDdt(inf.quantita)} {um}{inf.altrove > 0.0005 ? ` · già usati altrove ${qDdt(inf.altrove)}` : ""} · qui {qDdt(quiDdt(id))}</span>
+        {resto < -0.0005 ? <b>⚠ Supera il DDT di {qDdt(-resto)} {um}</b>
+          : resto > 0.0005 ? (
+            <span className="resto-righe">Rimangono <b>{qDdt(resto)} {um}</b>
+              {modificabile ? <>
+                <button type="button" className={restoDdt[id] !== "magazzino" ? "attiva" : ""} onClick={() => { segna(); setRestoDdt((x) => ({ ...x, [id]: "ddt" })); }}>📌 sul DDT</button>
+                {!!r.materiale_id && <button type="button" className={restoDdt[id] === "magazzino" ? "attiva" : ""} onClick={() => { segna(); setRestoDdt((x) => ({ ...x, [id]: "magazzino" })); }}>📦 in magazzino</button>}
+              </> : " sul DDT"}
+            </span>
+          ) : <b>✓ DDT finito per questo materiale</b>}
+      </span>
+    );
+  };
   // Materiali scelti da un DDT di acquisto: con il materiale di magazzino (prezzi attuali) o come riga libera
   const RICARICO_STANDARD = 35;
   const aggiungiDaDdt = async (scelti: MaterialeDaDdt[]) => {
@@ -375,10 +420,11 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       const resto = Math.max(0, Number(riga.quantita ?? 0) - Number(riga.quantita_presa ?? 0) - quantita);
       if (resto > 0.0005) note.push(`${String(resto).replace(".", ",")} ${riga.unita_misura ?? ""} di ${riga.descrizione ?? ""} ${inMagazzino ? "spostati in magazzino" : "rimasti sul DDT"}`);
       const m = riga.materiale_id ? perId.get(riga.materiale_id) : undefined;
-      aggiungiRiga(m ? { ...rigaDaMateriale(m), quantita }
+      aggiungiRiga(m ? { ...rigaDaMateriale(m), quantita, riga_ddt_id: riga.id }
         : { descrizione: riga.descrizione, unita_misura: riga.unita_misura, codice_barre: riga.codice_barre, quantita,
-            prezzo: costi.get(riga.id) ?? 0, ricarico: RICARICO_STANDARD });
-      prelieviDdt.current.push({ riga_ddt_id: riga.id, quantita, ...(inMagazzino ? { in_magazzino: inMagazzino } : {}) });
+            prezzo: costi.get(riga.id) ?? 0, ricarico: RICARICO_STANDARD, riga_ddt_id: riga.id });
+      prelieviDdt.current.push({ riga_ddt_id: riga.id, quantita });
+      setRestoDdt((x) => ({ ...x, [riga.id]: inMagazzino ? "magazzino" : "ddt" }));
     }
     setStato(`Aggiunti ${scelti.length} ${scelti.length === 1 ? "materiale" : "materiali"} dal DDT${note.length ? ` · ${note.join("; ")}` : ""}. Ricorda di salvare.`);
   };
@@ -493,6 +539,14 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
       && Number(dati.diritto_chiamata) === dirittoAuto.current.importo) {
       setChiediDiritto(true);
       return;
+    }
+    // Materiali presi da un DDT oltre quanto c'è: si chiede conferma (si può voler salvare comunque)
+    if (cfg.sezione === "rapporti") {
+      const oltre = idsDdt.filter((id) => restoDi(id) < -0.0005);
+      if (oltre.length && !confirm(`Nel rapportino c'è più materiale di quello rimasto sul DDT:\n\n${oltre.map((id) => {
+        const r = righe.find((x) => Number(x.riga_ddt_id) === id);
+        return `• ${String(r?.descrizione ?? "")}: ${qDdt(-restoDi(id))} ${infoDdt[id]?.unita_misura ?? ""} in più (${infoDdt[id]?.ddt ?? ""})`;
+      }).join("\n")}\n\nSalvare comunque?`)) return;
     }
     const record: Record<string, unknown> = {};
     for (const c of tuttiCampi.filter((c) => c.tipo !== "titolo" && !(c.solaLettura && c.chiave in totali))) {
@@ -633,11 +687,15 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
         if (agg) await supabase.from("preventivi").update({ impaginato: { ...imp, soluzioni: imp.soluzioni.map((s, j) => (j === 0 ? agg.soluzione : s)) } }).eq("id", id);
       }
     }
-    if (cfg.sezione === "rapporti" && prelieviDdt.current.length) {
-      const { error } = await supabase.rpc("registra_prelievi_ddt", { p_rapporto: id, p_righe: prelieviDdt.current });
+    // Resto scelto "in magazzino": si calcola adesso sulla quantità vera del rapportino
+    const versoMagazzino = cfg.sezione === "rapporti" ? idsDdt.filter((id) => restoDdt[id] === "magazzino" && restoDi(id) > 0.0005)
+      .map((id) => ({ riga_ddt_id: id, quantita: 0, in_magazzino: restoDi(id) })) : [];
+    if (cfg.sezione === "rapporti" && (prelieviDdt.current.length || versoMagazzino.length)) {
+      const { error } = await supabase.rpc("registra_prelievi_ddt", { p_rapporto: id, p_righe: [...prelieviDdt.current, ...versoMagazzino] });
       // Senza lo script 0038 il rapportino si salva lo stesso: manca solo il segno "Già inserito"
-      if (!error) prelieviDdt.current = [];
+      if (!error) { prelieviDdt.current = []; setRestoDdt({}); }
     }
+    if (cfg.sezione === "rapporti" && idsDdt.length) { setInfoDdt({}); setVersioneDdt((v) => v + 1); }
     const immagini = tuttiCampi.filter((c) => c.tipo === "foto" || c.tipo === "firma" || c.tipo === "pdf" || c.tipo === "video");
     const daAggiornare: Record<string, string> = {};
     for (const c of immagini) {
@@ -1018,6 +1076,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                       {modificabile && (
                         <button type="button" className="togli-riga" aria-label="Togli questa riga" onClick={() => { segna(); setRighe((rr) => rr.filter((_, j) => j !== i)); }}><CircleMinus size={19} /></button>
                       )}
+                      {!!r.riga_ddt_id && <span className="conto-ddt-telefono">{contoDdt(r)}</span>}
                     </div>
                   ))}
                 </>
@@ -1082,6 +1141,7 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
                           ? <CampoNumero aria-label={c.titolo} valore={r[c.chiave]} euro={c.tipo === "euro"} onCambia={(v) => cambiaRiga(i, c.chiave, v)} />
                           : <input type="text" value={String(r[c.chiave] ?? "")} onChange={(e) => cambiaRiga(i, c.chiave, e.target.value)} />
                       )}
+                      {c.chiave === "descrizione" && contoDdt(r)}
                     </td>
                   ))}
                   {cfg.sezione === "ddt_acquisto" && <td className="cella-cambia">
