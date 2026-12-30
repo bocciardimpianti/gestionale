@@ -3667,3 +3667,11 @@ b .descr-materiale, .riga-telefono-alta b .descr-materiale { font-weight: 500; }
 .tc-costo { align-items: flex-start; }
 .tc-usata { margin: -2px 0 8px; font-size: 12.5px; color: #145c69; background: #e2f3f6; border-radius: 6px; padding: 4px 8px; }
 .tc-collegato { display: inline-block; padding: 4px 8px; background: #e2f3f6; border-radius: 6px; color: #145c69; font-weight: 600; white-space: nowrap; }
+/* Colonne degli elenchi: dal PC si spostano (trascinando il titolo) e si allargano (trascinando il bordo) */
+.griglia-dati th.spostabile { position: relative; }
+.maniglia-colonna { position: absolute; top: 0; right: 0; width: 8px; height: 100%; cursor: col-resize; z-index: 2; }
+.maniglia-colonna:hover, body.allarga-colonna .maniglia-colonna:active { background: rgba(30, 136, 229, .35); }
+body.allarga-colonna, body.allarga-colonna * { cursor: col-resize !important; user-select: none !important; }
+.griglia-dati th.colonna-presa { opacity: .45; }
+.griglia-dati th.qui-colonna { box-shadow: inset 3px 0 0 #1e88e5; }
+.rimetti-colonne { border: 0; background: none; padding: 0; font-size: 12px; line-height: 1; color: #1e88e5; cursor: pointer; }

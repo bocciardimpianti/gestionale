@@ -812,6 +812,7 @@ export default function PaginaArchivio({ cfg }: { cfg: Archivio }) {
         ricercaFurba={cfg.sezione === "materiali"}
         classeRiga={cfg.classeRiga}
         gruppoRiga={cfg.gruppoRiga}
+        chiaveColonne={cfg.sezione}
         colonnaRicerca={colonnaRicerca}
         onSpunta={!nelCestino && puo(cfg.sezione, "modificare") ? spunta : undefined}
         selezionabile={!cfg.colonne.some((c) => c.somma)}

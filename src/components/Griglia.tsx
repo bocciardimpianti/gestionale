@@ -11,6 +11,7 @@ import { useAuth } from "../auth";
 import { senzaPrezzi } from "../prezzi";
 import { correggi, creaRicerca, livelloCorrispondenza, normalizza, useSinonimi, vocabolario } from "../ricercaFurba";
 import { cercaLaMarca } from "../ordineMateriali";
+import { usePreferenza } from "../preferenze";
 
 // Colori degli stati dei documenti (Aperto arancione, Eseguito verde…)
 export const COLORI_STATO: Record<string, string> = {
@@ -73,7 +74,10 @@ interface Props {
   classeRiga?: (riga: Riga) => string | null;
   // Righe divise per gruppi con un titolo (es. un titolo per ogni giorno), quando l'elenco è ordinato per "chiave"
   gruppoRiga?: { per: Record<string, (riga: Riga) => string>; titolo: (g: string) => string; conteggio?: (n: number) => string };
+  // Dal PC le colonne si allargano e si spostano con il mouse; si ricordano con questo nome (es. la sezione)
+  chiaveColonne?: string;
 }
+type Disposizione = { larghezze: Record<string, number>; ordine: string[] };
 
 const GIORNI_BREVI = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
 const giornoBreve = (v: unknown) => {
@@ -90,10 +94,44 @@ export const mostra = (c: Colonna, r: Riga): string =>
   : c.tipo === "numero" ? (r[c.chiave] === null || r[c.chiave] === undefined ? "" : Number(r[c.chiave]).toLocaleString("it-IT")) : c.tipo === "booleano" ? (r[c.chiave] ? "sì" : "no") : testo(r[c.chiave]);
 
 // Griglia come nel programma originale: intestazioni ordinabili, riga filtri, riga selezionata arancione
-export default function Griglia({ colonne: tutteColonne, righe, selezionata, onSeleziona, onApri, onVisibili, ordineIniziale, ricerca = "", colonnaRicerca = "", onSpunta, azioniRiga, selezionabile = false, onSelezionate, ricercaFurba = false, classeRiga, gruppoRiga }: Props) {
+export default function Griglia({ colonne: tutteColonne, righe, selezionata, onSeleziona, onApri, onVisibili, ordineIniziale, ricerca = "", colonnaRicerca = "", onSpunta, azioniRiga, selezionabile = false, onSelezionate, ricercaFurba = false, classeRiga, gruppoRiga, chiaveColonne }: Props) {
   // Senza il permesso "Totali" le colonne con totali e importi non compaiono
   const { vedePrezzi } = useAuth();
-  const colonne = useMemo(() => senzaPrezzi(tutteColonne, vedePrezzi).filter((c) => !c.nascostaInElenco), [tutteColonne, vedePrezzi]);
+  // Colonne spostate e allargate dall'utente (dal PC), ricordate per ogni elenco
+  const [disposizione, setDisposizione] = usePreferenza<Disposizione>(`colonne_${chiaveColonne ?? "_"}`, { larghezze: {}, ordine: [] });
+  const [trascinata, setTrascinata] = useState<string | null>(null);
+  const [sopra, setSopra] = useState<string | null>(null);
+  // Finito di allargare: il clic che segue non deve riordinare l'elenco
+  const appenaAllargata = useRef(0);
+  const colonne = useMemo(() => {
+    const base = senzaPrezzi(tutteColonne, vedePrezzi).filter((c) => !c.nascostaInElenco);
+    if (!chiaveColonne || !disposizione.ordine?.length) return base;
+    const pos = (k: string) => { const i = disposizione.ordine.indexOf(k); return i < 0 ? 1000 + base.findIndex((c) => c.chiave === k) : i; };
+    return [...base].sort((a, b) => pos(a.chiave) - pos(b.chiave));
+  }, [tutteColonne, vedePrezzi, chiaveColonne, disposizione.ordine]);
+  const personalizzata = !!chiaveColonne && (Object.keys(disposizione.larghezze ?? {}).length > 0 || (disposizione.ordine?.length ?? 0) > 0);
+  const allargata = (c: Colonna) => (chiaveColonne ? disposizione.larghezze?.[c.chiave] : undefined);
+  // Trascinando il bordo destro dell'intestazione la colonna si allarga o si stringe
+  const iniziaLarghezza = (e: React.PointerEvent, c: Colonna, attuale: number) => {
+    e.preventDefault(); e.stopPropagation();
+    const x0 = e.clientX;
+    const muovi = (ev: PointerEvent) => {
+      const w = Math.max(40, Math.round(attuale + ev.clientX - x0));
+      setDisposizione((d) => ({ ...d, larghezze: { ...(d.larghezze ?? {}), [c.chiave]: w } }));
+    };
+    const fine = () => { appenaAllargata.current = Date.now(); window.removeEventListener("pointermove", muovi); window.removeEventListener("pointerup", fine); document.body.classList.remove("allarga-colonna"); };
+    window.addEventListener("pointermove", muovi);
+    window.addEventListener("pointerup", fine);
+    document.body.classList.add("allarga-colonna");
+  };
+  const larghezzaOriginale = (c: Colonna) => setDisposizione((d) => { const l = { ...(d.larghezze ?? {}) }; delete l[c.chiave]; return { ...d, larghezze: l }; });
+  // Trascinando un'intestazione sopra un'altra la colonna si sposta lì
+  const sposta = (da: string, a: string) => {
+    if (da === a) return;
+    const chiavi = colonne.map((c) => c.chiave).filter((k) => k !== da);
+    chiavi.splice(chiavi.indexOf(a) + (colonne.findIndex((c) => c.chiave === da) < colonne.findIndex((c) => c.chiave === a) ? 1 : 0), 0, da);
+    setDisposizione((d) => ({ ...d, ordine: chiavi }));
+  };
   const [ordine, setOrdine] = useState<{ chiave: string; su: boolean }>(ordineIniziale ?? { chiave: colonne[0]?.chiave ?? "id", su: true });
   const [filtri, setFiltri] = useState<Record<string, string>>({});
   // Disegna solo le righe visibili (più un margine), per restare veloce con migliaia di record
@@ -419,12 +457,12 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
   });
 
   // Tablet: la colonna delle foto è più larga del 30% (foto più grandi, vedi styles.css)
-  const larghezzaBase = (c: Colonna) => (c.tipo === "miniatura" ? Math.round(c.larghezza * (tabletFoto ? 1.7 : 1.3)) : c.larghezza);
+  const larghezzaBase = (c: Colonna) => allargata(c) ?? (c.tipo === "miniatura" ? Math.round(c.larghezza * (tabletFoto ? 1.7 : 1.3)) : c.larghezza);
   // Colonne che non stanno nello schermo (es. tablet con lo zoom): la colonna di testo più larga (es. Descrizione)
   // si stringe quanto serve, fino a un minimo, così Importo e le altre si vedono senza scorrere di lato
   const totaleBase = larghezzaPrima + colonne.reduce((t, c) => t + larghezzaBase(c), 0);
   const elastica = disponibile && totaleBase > disponibile
-    ? [...colonne].filter((c) => !c.tipo || c.tipo === "materiale").sort((a, b) => b.larghezza - a.larghezza)[0]
+    ? [...colonne].filter((c) => (!c.tipo || c.tipo === "materiale") && !allargata(c)).sort((a, b) => b.larghezza - a.larghezza)[0]
     : undefined;
   const stretta = elastica ? Math.max(Math.min(160, elastica.larghezza), elastica.larghezza - (totaleBase - disponibile) - 2) : 0;
   const larghezza = (c: Colonna) => (elastica && c.chiave === elastica.chiave ? stretta : larghezzaBase(c));
@@ -448,14 +486,26 @@ export default function Griglia({ colonne: tutteColonne, righe, selezionata, onS
                   checked={tutteSpuntate} onChange={(e) => spuntaTutte(e.target.checked)} />}
               </th>
               {colonne.map((c) => (
-                <th key={c.chiave} onClick={() => ordina(c.chiave)}>
+                <th key={c.chiave} onClick={() => { if (Date.now() - appenaAllargata.current > 300) ordina(c.chiave); }}
+                  className={[chiaveColonne ? "spostabile" : "", trascinata && sopra === c.chiave && trascinata !== c.chiave ? "qui-colonna" : "", trascinata === c.chiave ? "colonna-presa" : ""].join(" ").trim() || undefined}
+                  draggable={!!chiaveColonne}
+                  title={chiaveColonne ? "Clic: ordina · trascina il titolo per spostare la colonna · trascina il bordo destro per allargarla" : undefined}
+                  onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.chiave); setTrascinata(c.chiave); }}
+                  onDragOver={(e) => { if (trascinata) { e.preventDefault(); setSopra(c.chiave); } }}
+                  onDrop={(e) => { e.preventDefault(); if (trascinata) sposta(trascinata, c.chiave); setTrascinata(null); setSopra(null); }}
+                  onDragEnd={() => { setTrascinata(null); setSopra(null); }}>
                   <span>{c.titolo}</span>
                   {ordine.chiave === c.chiave && <span className="ordine">{ordine.su ? "▲" : "▼"}</span>}
+                  {chiaveColonne && <span className="maniglia-colonna" title="Trascina per allargare · doppio clic: larghezza di prima"
+                    onPointerDown={(e) => iniziaLarghezza(e, c, larghezza(c))} onClick={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => { e.stopPropagation(); larghezzaOriginale(c); }} draggable={false} onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }} />}
                 </th>
               ))}
             </tr>
             <tr className="filtri">
-              <th><Filter size={9} /></th>
+              <th>{personalizzata
+                ? <button type="button" className="rimetti-colonne" title="Rimetti le colonne come erano (posizione e larghezza)" onClick={() => setDisposizione({ larghezze: {}, ordine: [] })}>↺</button>
+                : <Filter size={9} />}</th>
               {colonne.map((c) => (
                 <th key={c.chiave}>
                   {c.tipo === "booleano" ? (
