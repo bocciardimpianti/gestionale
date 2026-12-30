@@ -42,6 +42,14 @@ const num = (v: unknown) =>
   v === null || v === undefined || v === "" ? "" : Number(v).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Rapporto di intervento, impaginato come il PDF del programma originale
+// Partita IVA e/o codice fiscale del cliente (uno solo se sono uguali, niente se mancano)
+function idFiscale(piva: unknown, cf: unknown) {
+  const p = String(piva ?? "").trim(), c = String(cf ?? "").trim();
+  if (p && c && p.toUpperCase() !== c.toUpperCase()) return `<div>P.Iva: ${esc(p)}</div><div>C.F.: ${esc(c)}</div>`;
+  if (p || c) return `<div>${/^(IT)?\d{11}$/i.test(p || c) ? "P.Iva" : "C.F."}: ${esc(p || c)}</div>`;
+  return "";
+}
+
 export function stampaRapporto(d: Record<string, unknown>, righe: Record<string, unknown>[], senzaPrezzi = false) {
   // Senza il permesso "Totali": i materiali con i loro prezzi sì, i totali del documento no
   const ore = Number(d.totale_ore ?? 0) * Number(d.tariffa_oraria ?? 0);
@@ -153,8 +161,9 @@ export function stampaRapporto(d: Record<string, unknown>, righe: Record<string,
     <div class="dest" style="margin-top: 6px; border-top: 1.5px solid #1e88e5">
       <div class="etichetta">Destinatario</div>
       <div class="nome">${esc(d.cliente)}</div>
-      <div>P.Iva/C.F.: ${esc(d.cliente_piva)}</div>
-      <div>E-mail: ${esc(d.cliente_email)}</div>
+      ${d.cliente_indirizzo_fatturazione ? `<div>${esc(d.cliente_indirizzo_fatturazione).replace(/\n/g, "<br>")}</div>` : ""}
+      ${idFiscale(d.cliente_piva, d.cliente_codice_fiscale)}
+      ${d.cliente_email ? `<div>E-mail: ${esc(d.cliente_email)}</div>` : ""}
     </div>
   </div>
 </div>
