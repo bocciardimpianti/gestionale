@@ -1274,6 +1274,9 @@ export default function Scheda({ cfg, valori, onChiudi, onSalvato, onElimina, ca
   const stampa = async () => {
     const finestra = window.open("", "_blank");
     if (!finestra) return setStato("Errore: il browser ha bloccato la finestra di stampa");
+    // Dalla finestra di stampa (anche modificata) si può scaricare il PDF: lo fa il gestionale
+    (window as unknown as { salvaPdfStampa?: (html: string, titolo: string) => Promise<File> }).salvaPdfStampa =
+      async (html, titolo) => { const { filePdf } = await import("../inviaPreventivo"); return filePdf(html, titolo); };
     finestra.document.write(await htmlStampa());
     finestra.document.close();
   };

@@ -112,23 +112,26 @@ export function stampaRapporto(d: Record<string, unknown>, righe: Record<string,
   .barra-modifica { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #123b45; color: #fff; padding: 8px 12px; margin: 0 0 12px; font: 13px system-ui, sans-serif; }
   .barra-modifica button { font: inherit; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; }
   .barra-modifica .stampa { background: #1e88e5; color: #fff; font-weight: 700; }
+  .barra-modifica .pdf { background: #2e7d32; }
+  .barra-modifica button:disabled { opacity: .7; cursor: wait; }
   .barra-modifica .rifai { background: #fff; color: #123b45; }
   .barra-modifica span { flex: 1; min-width: 200px; opacity: .9; }
-  .foglio { max-width: 190mm; margin: 0 auto; padding: 0 6px 20px 26px; }
-  .foglio [contenteditable="true"]:hover { outline: 1px dashed #9cc7ee; }
-  .foglio [contenteditable="true"]:focus { outline: 2px solid #1e88e5; background: #fffbe6; }
+  .corpo-stampa { max-width: 190mm; margin: 0 auto; padding: 0 6px 20px 26px; }
+  .corpo-stampa [contenteditable="true"]:hover { outline: 1px dashed #9cc7ee; }
+  .corpo-stampa [contenteditable="true"]:focus { outline: 2px solid #1e88e5; background: #fffbe6; }
   table.materiali td:first-child { position: relative; }
   .togli { position: absolute; left: -24px; top: 2px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: #e5e7eb; color: #b42318; font-size: 11px; line-height: 20px; text-align: center; cursor: pointer; padding: 0; }
   .togli:hover { background: #b42318; color: #fff; }
   .aggiungi { margin: 4px 0 0 4px; font: 12px system-ui, sans-serif; border: 1px dashed #1e88e5; background: #fff; color: #1e88e5; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  @media print { .barra-modifica, .togli, .aggiungi { display: none !important; } .foglio { max-width: none; padding: 0; } [contenteditable] { outline: none !important; background: none !important; } }
+  @media print { .barra-modifica, .togli, .aggiungi { display: none !important; } .corpo-stampa { max-width: none; padding: 0; } [contenteditable] { outline: none !important; background: none !important; } }
 </style></head><body>
 <div class="barra-modifica">
   <button class="stampa" onclick="window.print()">🖨 Stampa</button>
+  <button class="stampa pdf" onclick="salvaPdf(this)" title="Scarica il PDF di questa stampa, con le modifiche">📄 Salva PDF</button>
   <button class="rifai" onclick="rifai()" title="Torna alla versione di partenza">Annulla le modifiche</button>
   <span>Tocca un testo o un importo per cambiarlo · ✕ toglie la riga · i totali si ricalcolano da soli · le modifiche valgono solo per questa stampa, il rapportino salvato non cambia</span>
 </div>
-<div class="foglio">
+<div class="corpo-stampa">
 <div class="alto">
   <div class="azienda">
     <img src="${logo()}" alt="">
@@ -207,6 +210,27 @@ ${righeNo.length || serviziNo.length ? `<div class="non-approvati">
 (() => {
   // Versione di partenza (la pagina è scritta dal gestionale: ricaricarla la lascerebbe vuota)
   window.ORIGINALE = window.ORIGINALE || "<!doctype html>" + document.documentElement.outerHTML;
+  // PDF della stampa così com'è adesso (con le modifiche), fatto dal gestionale che ha aperto questa finestra
+  if (!window.opener || !window.opener.salvaPdfStampa) for (const b of document.querySelectorAll(".pdf")) b.remove();
+  window.salvaPdf = async (pulsante) => {
+    const prima = pulsante.textContent; pulsante.disabled = true; pulsante.textContent = "Preparo il PDF…";
+    try {
+      const copia = document.documentElement.cloneNode(true);
+      copia.querySelectorAll(".barra-modifica, .togli, .aggiungi, script").forEach((e) => e.remove());
+      copia.querySelectorAll("[contenteditable]").forEach((e) => e.removeAttribute("contenteditable"));
+      const st = document.createElement("style"); st.textContent = ".corpo-stampa { max-width: none !important; padding: 0 !important; }";
+      copia.querySelector("head").appendChild(st);
+      const file = await window.opener.salvaPdfStampa("<!doctype html>" + copia.outerHTML, document.title);
+      const url = URL.createObjectURL(file);
+      const a = document.createElement("a"); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      pulsante.textContent = "✓ PDF scaricato";
+      setTimeout(() => { pulsante.textContent = prima; pulsante.disabled = false; }, 2500);
+    } catch (e) {
+      alert("Non sono riuscito a fare il PDF: " + (e && e.message ? e.message : e) + ". Puoi usare Stampa e scegliere Salva come PDF.");
+      pulsante.textContent = prima; pulsante.disabled = false;
+    }
+  };
   window.rifai = () => { const o = window.ORIGINALE; document.open(); document.write(o); document.close(); };
   const numero = (t) => { const v = parseFloat(String(t).replace(/[^0-9,.-]/g, "").replace(/\\./g, "").replace(",", ".")); return isNaN(v) ? 0 : v; };
   const euro = (v) => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
@@ -237,16 +261,16 @@ ${righeNo.length || serviziNo.length ? `<div class="non-approvati">
     const imp = base.imponibile + diff;
     scrivi("parziale", imp); scrivi("imponibile", imp); scrivi("totale", base.totale + diff * (1 + iva / 100));
   };
-  for (const el of document.querySelectorAll(".foglio td, .foglio .valore, .foglio .v, .foglio .dest > div:not(.etichetta), .foglio .titolo-na, .foglio .totale-na"))
+  for (const el of document.querySelectorAll(".corpo-stampa td, .corpo-stampa .valore, .corpo-stampa .v, .corpo-stampa .dest > div:not(.etichetta), .corpo-stampa .titolo-na, .corpo-stampa .totale-na"))
     if (!el.closest("tr.riempi")) el.setAttribute("contenteditable", "true");
   const conTogli = (tr) => {
     const b = document.createElement("button"); b.className = "togli"; b.textContent = "✕"; b.title = "Togli questa riga"; b.contentEditable = "false";
     b.onclick = () => { tr.remove(); ricalcola(); };
     tr.firstElementChild.appendChild(b);
   };
-  for (const tr of document.querySelectorAll(".foglio table.materiali tbody tr:not(.riempi)")) conTogli(tr);
+  for (const tr of document.querySelectorAll(".corpo-stampa table.materiali tbody tr:not(.riempi)")) conTogli(tr);
   // Riga in più nei materiali
-  const tabella = document.querySelector(".foglio table.materiali");
+  const tabella = document.querySelector(".corpo-stampa table.materiali");
   if (tabella) {
     const piu = document.createElement("button"); piu.className = "aggiungi"; piu.textContent = "+ Aggiungi una riga";
     piu.onclick = () => {
