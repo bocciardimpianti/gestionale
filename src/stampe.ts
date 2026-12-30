@@ -107,7 +107,28 @@ export function stampaRapporto(d: Record<string, unknown>, righe: Record<string,
   .non-approvati table.materiali td { background: #fdeee2; }
   .non-approvati table.materiali tr.riempi td { height: 0; }
   .non-approvati .totale-na { text-align: right; margin-top: 4px; font-size: 12px; }
+  /* Modifica prima di stampare: barra in alto e ✕ sulle righe (non escono in stampa) */
+  .v { display: block; min-height: 16px; }
+  .barra-modifica { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #123b45; color: #fff; padding: 8px 12px; margin: 0 0 12px; font: 13px system-ui, sans-serif; }
+  .barra-modifica button { font: inherit; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; }
+  .barra-modifica .stampa { background: #1e88e5; color: #fff; font-weight: 700; }
+  .barra-modifica .rifai { background: #fff; color: #123b45; }
+  .barra-modifica span { flex: 1; min-width: 200px; opacity: .9; }
+  .foglio { max-width: 190mm; margin: 0 auto; padding: 0 6px 20px 26px; }
+  .foglio [contenteditable="true"]:hover { outline: 1px dashed #9cc7ee; }
+  .foglio [contenteditable="true"]:focus { outline: 2px solid #1e88e5; background: #fffbe6; }
+  table.materiali td:first-child { position: relative; }
+  .togli { position: absolute; left: -24px; top: 2px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: #e5e7eb; color: #b42318; font-size: 11px; line-height: 20px; text-align: center; cursor: pointer; padding: 0; }
+  .togli:hover { background: #b42318; color: #fff; }
+  .aggiungi { margin: 4px 0 0 4px; font: 12px system-ui, sans-serif; border: 1px dashed #1e88e5; background: #fff; color: #1e88e5; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  @media print { .barra-modifica, .togli, .aggiungi { display: none !important; } .foglio { max-width: none; padding: 0; } [contenteditable] { outline: none !important; background: none !important; } }
 </style></head><body>
+<div class="barra-modifica">
+  <button class="stampa" onclick="window.print()">🖨 Stampa</button>
+  <button class="rifai" onclick="rifai()" title="Torna alla versione di partenza">Annulla le modifiche</button>
+  <span>Tocca un testo o un importo per cambiarlo · ✕ toglie la riga · i totali si ricalcolano da soli · le modifiche valgono solo per questa stampa, il rapportino salvato non cambia</span>
+</div>
+<div class="foglio">
 <div class="alto">
   <div class="azienda">
     <img src="${logo()}" alt="">
@@ -123,8 +144,8 @@ export function stampaRapporto(d: Record<string, unknown>, righe: Record<string,
       <div><div class="etichetta">Data</div><div class="valore">${dataIt(d.data)}</div></div>
       <div><div class="etichetta">Ora inizio</div><div class="valore">${esc(String(d.ora_inizio ?? "").slice(0, 5))}</div></div>
       <div><div class="etichetta">Ora fine</div><div class="valore">${esc(String(d.ora_fine ?? "").slice(0, 5))}</div></div>
-      <div><div class="etichetta">Totale ore</div><div class="valore">${num(d.totale_ore)}</div></div>
-      <div><div class="etichetta">KM percorsi</div><div class="valore">${d.km_percorsi ? num(d.km_percorsi) : ""}</div></div>
+      <div><div class="etichetta">Totale ore</div><div class="valore" data-k="nore">${num(d.totale_ore)}</div></div>
+      <div><div class="etichetta">KM percorsi</div><div class="valore" data-k="nkm">${d.km_percorsi ? num(d.km_percorsi) : ""}</div></div>
     </div>
     <div class="dest" style="margin-top: 6px; border-top: 1.5px solid #1e88e5">
       <div class="etichetta">Destinatario</div>
@@ -135,37 +156,37 @@ export function stampaRapporto(d: Record<string, unknown>, righe: Record<string,
   </div>
 </div>
 <div class="riga" style="grid-template-columns: 4fr 1.3fr; border-top: 1.5px solid #1e88e5">
-  <div><div class="etichetta">Attività svolte</div><div style="font-size: 13px; margin: 4px 6px">${esc(d.attivita).replace(/\n/g, "<br>")}</div></div>
-  <div><div class="etichetta">Tecnico</div></div>
+  <div><div class="etichetta">Attività svolte</div><div class="v" style="font-size: 13px; margin: 4px 6px">${esc(d.attivita).replace(/\n/g, "<br>")}</div></div>
+  <div><div class="etichetta">Tecnico</div><span class="v">${esc(d.tecnico)}</span></div>
 </div>
 <div class="riga" style="grid-template-columns: repeat(5, 1fr)">
-  <div><div class="etichetta">Tipo impianto</div>${esc(d.tipo_impianto)}</div>
-  <div><div class="etichetta">Impianto</div>${esc(d.impianto)}</div>
-  <div><div class="etichetta">Marca</div>${esc(d.marca)}</div>
-  <div><div class="etichetta">Modello</div>${esc(d.modello)}</div>
-  <div><div class="etichetta">Matricola</div>${esc(d.matricola)}</div>
+  <div><div class="etichetta">Tipo impianto</div><span class="v">${esc(d.tipo_impianto)}</span></div>
+  <div><div class="etichetta">Impianto</div><span class="v">${esc(d.impianto)}</span></div>
+  <div><div class="etichetta">Marca</div><span class="v">${esc(d.marca)}</span></div>
+  <div><div class="etichetta">Modello</div><span class="v">${esc(d.modello)}</span></div>
+  <div><div class="etichetta">Matricola</div><span class="v">${esc(d.matricola)}</span></div>
 </div>
 <table class="materiali">
   <thead><tr><th style="width: 42%">Descrizione</th><th style="width: 10%">Q.tà</th><th style="width: 7%">U.m.</th><th style="width: 18%"></th><th>Totale</th></tr></thead>
   <tbody>
-    ${righe.map((r) => `<tr><td>${esc(r.descrizione || r.nome_articolo)}</td><td>${num(r.quantita)}</td><td style="text-align: center">${esc(r.unita_misura)}</td><td></td><td style="text-align: right">${euro(r.totale)}</td></tr>`).join("")}
+    ${righe.map((r) => `<tr><td>${esc(r.descrizione || r.nome_articolo)}</td><td>${num(r.quantita)}</td><td style="text-align: center">${esc(r.unita_misura)}</td><td></td><td style="text-align: right" data-riga>${euro(r.totale)}</td></tr>`).join("")}
     <tr class="riempi"><td></td><td></td><td></td><td></td><td></td></tr>
   </tbody>
 </table>
 ${senzaPrezzi ? "" : `<div class="tariffe">
-  <div><div class="etichetta">Diritto di chiamata</div><div class="valore">${euro(d.diritto_chiamata)}</div></div>
-  <div><div class="etichetta">Tariffa fissa</div><div class="valore">${euro(d.tariffa_fissa)}</div></div>
-  <div><div class="etichetta">Tariffa oraria</div><div class="valore">${euro(d.tariffa_oraria)}</div></div>
-  <div><div class="etichetta">Tariffa KM</div><div class="valore">${euro(d.tariffa_km)}</div></div>
-  <div><div class="etichetta">Totale prezzo per ore</div><div class="valore">${euro(ore)}</div></div>
-  <div><div class="etichetta">Totale prezzo per KM</div><div class="valore">${euro(km)}</div></div>
+  <div><div class="etichetta">Diritto di chiamata</div><div class="valore" data-k="diritto">${euro(d.diritto_chiamata)}</div></div>
+  <div><div class="etichetta">Tariffa fissa</div><div class="valore" data-k="fissa">${euro(d.tariffa_fissa)}</div></div>
+  <div><div class="etichetta">Tariffa oraria</div><div class="valore" data-k="oraria">${euro(d.tariffa_oraria)}</div></div>
+  <div><div class="etichetta">Tariffa KM</div><div class="valore" data-k="tkm">${euro(d.tariffa_km)}</div></div>
+  <div><div class="etichetta">Totale prezzo per ore</div><div class="valore" data-k="ore" data-auto>${euro(ore)}</div></div>
+  <div><div class="etichetta">Totale prezzo per KM</div><div class="valore" data-k="km" data-auto>${euro(km)}</div></div>
 </div>
 <div class="totali">
-  <div><div class="etichetta">Totale Parziale</div><div class="valore">${euro(imponibile) || "0,00 €"}</div></div>
+  <div><div class="etichetta">Totale Parziale</div><div class="valore" data-k="parziale" data-auto>${euro(imponibile) || "0,00 €"}</div></div>
   <div class="vuoto"></div>
-  <div><div style="font-size: 13px">Imponibile</div><div class="valore">${euro(imponibile) || "0,00 €"}</div></div>
+  <div><div style="font-size: 13px">Imponibile</div><div class="valore" data-k="imponibile" data-auto>${euro(imponibile) || "0,00 €"}</div></div>
   <div style="background: none; min-height: 30px"><div class="etichetta">Iva ${iva ? num(iva) + "%" : ""}</div></div>
-  <div class="documento"><div class="etichetta">Totale Documento</div><div class="valore">${euro(totale) || "0,00 €"}</div></div>
+  <div class="documento"><div class="etichetta">Totale Documento</div><div class="valore" data-k="totale" data-auto>${euro(totale) || "0,00 €"}</div></div>
 </div>`}
 ${righeNo.length || serviziNo.length ? `<div class="non-approvati">
   <div class="titolo-na">Preventivo non approvato <span>(non compreso nel totale del documento)</span></div>
@@ -178,10 +199,67 @@ ${righeNo.length || serviziNo.length ? `<div class="non-approvati">
   </table>
   ${senzaPrezzi ? "" : `<div class="totale-na">Totale preventivo non approvato: <b>${euro(totaleNo)}</b></div>`}
 </div>` : ""}
-<div class="annotazioni"><div class="etichetta">Annotazioni</div>${esc(d.note).replace(/\n/g, "<br>")}</div>
+<div class="annotazioni"><div class="etichetta">Annotazioni</div><div class="v">${esc(d.note).replace(/\n/g, "<br>")}</div></div>
 <div class="firma"><div class="etichetta">Firma Cliente</div>${d._firma_url ? `<img src="${esc(d._firma_url)}" alt="" style="max-height: 70px; max-width: 100%">` : ""}</div>
 <div class="pagina">Pagina: 1 / 1</div>
-<script>window.onload = () => window.print()</script>
+</div>
+<script>
+(() => {
+  // Versione di partenza (la pagina è scritta dal gestionale: ricaricarla la lascerebbe vuota)
+  window.ORIGINALE = window.ORIGINALE || "<!doctype html>" + document.documentElement.outerHTML;
+  window.rifai = () => { const o = window.ORIGINALE; document.open(); document.write(o); document.close(); };
+  const numero = (t) => { const v = parseFloat(String(t).replace(/[^0-9,.-]/g, "").replace(/\\./g, "").replace(",", ".")); return isNaN(v) ? 0 : v; };
+  const euro = (v) => v.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  const q = (k) => document.querySelector('[data-k="' + k + '"]');
+  const val = (k) => (q(k) ? numero(q(k).textContent) : 0);
+  const righe = () => [...document.querySelectorAll("td[data-riga]")].reduce((t, c) => t + numero(c.textContent), 0);
+  const iva = ${iva};
+  // Si parte dai totali del rapportino e si aggiunge solo quello che cambia (così restano giusti anche sconti e servizi)
+  const base = { righe: righe(), diritto: val("diritto"), fissa: val("fissa"), ore: val("ore"), km: val("km"), imponibile: ${imponibile}, totale: ${totale} };
+  const scrivi = (k, v) => { const e = q(k); if (e && document.activeElement !== e) e.textContent = euro(Math.round(v * 100) / 100); };
+  const ricalcola = (ev) => {
+    const cambiato = ev && ev.target && ev.target.closest && ev.target.closest("[data-k]");
+    // Cambiate ore, km o tariffe: si rifanno i totali per ore e per km
+    const ore = cambiato && /^(nore|oraria)$/.test(cambiato.dataset.k) ? val("nore") * val("oraria") : val("ore");
+    const km = cambiato && /^(nkm|tkm)$/.test(cambiato.dataset.k) ? val("nkm") * val("tkm") : val("km");
+    if (cambiato && /^(nore|oraria)$/.test(cambiato.dataset.k)) scrivi("ore", ore);
+    if (cambiato && /^(nkm|tkm)$/.test(cambiato.dataset.k)) scrivi("km", km);
+    if (cambiato && /^(parziale|imponibile|totale)$/.test(cambiato.dataset.k)) {
+      // Totale scritto a mano: gli altri due si adeguano
+      const v = numero(cambiato.textContent), k = cambiato.dataset.k;
+      const imp = k === "totale" ? v / (1 + iva / 100) : v;
+      if (k !== "parziale") scrivi("parziale", imp);
+      if (k !== "imponibile") scrivi("imponibile", imp);
+      if (k !== "totale") scrivi("totale", imp * (1 + iva / 100));
+      return;
+    }
+    const diff = (righe() - base.righe) + (val("diritto") - base.diritto) + (val("fissa") - base.fissa) + (ore - base.ore) + (km - base.km);
+    const imp = base.imponibile + diff;
+    scrivi("parziale", imp); scrivi("imponibile", imp); scrivi("totale", base.totale + diff * (1 + iva / 100));
+  };
+  for (const el of document.querySelectorAll(".foglio td, .foglio .valore, .foglio .v, .foglio .dest > div:not(.etichetta), .foglio .titolo-na, .foglio .totale-na"))
+    if (!el.closest("tr.riempi")) el.setAttribute("contenteditable", "true");
+  const conTogli = (tr) => {
+    const b = document.createElement("button"); b.className = "togli"; b.textContent = "✕"; b.title = "Togli questa riga"; b.contentEditable = "false";
+    b.onclick = () => { tr.remove(); ricalcola(); };
+    tr.firstElementChild.appendChild(b);
+  };
+  for (const tr of document.querySelectorAll(".foglio table.materiali tbody tr:not(.riempi)")) conTogli(tr);
+  // Riga in più nei materiali
+  const tabella = document.querySelector(".foglio table.materiali");
+  if (tabella) {
+    const piu = document.createElement("button"); piu.className = "aggiungi"; piu.textContent = "+ Aggiungi una riga";
+    piu.onclick = () => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = '<td contenteditable="true">Descrizione</td><td contenteditable="true">1</td><td contenteditable="true" style="text-align: center"></td><td></td><td contenteditable="true" style="text-align: right" data-riga>0,00 €</td>';
+      tabella.querySelector("tbody").insertBefore(tr, tabella.querySelector("tr.riempi"));
+      conTogli(tr); tr.firstElementChild.focus();
+    };
+    tabella.after(piu);
+  }
+  document.addEventListener("input", ricalcola);
+})();
+</script>
 </body></html>`;
 }
 
